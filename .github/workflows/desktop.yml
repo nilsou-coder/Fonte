@@ -1,0 +1,55 @@
+name: Build Desktop Installers
+
+# Construit les installeurs PC (Windows/macOS/Linux) via Electron, sur les
+# trois systèmes fournis gratuitement par GitHub Actions — ça résout aussi
+# le cas macOS, qu'on ne peut normalement pas construire sans un vrai Mac.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "electron/**"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: electron
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Installer les dépendances npm
+        run: npm install
+
+      - name: Compiler (Linux — AppImage)
+        if: matrix.os == 'ubuntu-latest'
+        run: npx electron-builder --linux AppImage
+
+      - name: Compiler (Windows — installeur NSIS)
+        if: matrix.os == 'windows-latest'
+        run: npx electron-builder --win nsis
+
+      - name: Compiler (macOS — .dmg, non signé)
+        if: matrix.os == 'macos-latest'
+        run: npx electron-builder --mac dmg
+
+      - name: Publier les installeurs comme fichiers téléchargeables
+        uses: actions/upload-artifact@v4
+        with:
+          name: fonte-desktop-${{ matrix.os }}
+          path: |
+            electron/dist/*.AppImage
+            electron/dist/*.exe
+            electron/dist/*.dmg
+            electron/dist/*.zip
+          if-no-files-found: ignore

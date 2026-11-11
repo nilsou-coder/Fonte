@@ -1,0 +1,57 @@
+name: Build Android APK
+
+# Construit l'app Android (Capacitor) sur les machines gratuites de GitHub
+# Actions — contournement nécessaire car les serveurs de build Android de
+# Google (dl.google.com, maven.google.com) ne sont pas joignables depuis le
+# bac à sable Claude qui a préparé ce projet. Gratuit : GitHub Actions offre
+# des minutes gratuites largement suffisantes pour un projet personnel.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "capacitor/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: capacitor
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Installer les dépendances npm
+        run: npm install
+
+      - name: Ajouter/synchroniser la plateforme Android
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          else
+            npx cap sync android
+          fi
+
+      - name: Rendre gradlew exécutable
+        run: chmod +x android/gradlew
+
+      - name: Compiler l'APK (debug — installable directement, non signé)
+        working-directory: capacitor/android
+        run: ./gradlew assembleDebug
+
+      - name: Publier l'APK comme fichier téléchargeable
+        uses: actions/upload-artifact@v4
+        with:
+          name: fonte-android-debug-apk
+          path: capacitor/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
