@@ -4059,12 +4059,13 @@ if (typeof document !== "undefined") {
   if (themeBtnEl) themeBtnEl.addEventListener("click", toggleTheme);
   applyStoredTheme();
 
-  if (typeof claude !== "undefined") {
-    init();
-  } else {
-    STATE.loading = false;
-    render();
-  }
+  // init() gère lui-même les deux cas (voir plus haut : inClaudeArtifact) —
+  // il ne faut donc PAS conditionner son appel à la présence de "claude" :
+  // hors de claude.ai (Capacitor, Electron, navigateur), "claude" est
+  // justement absent, et c'est précisément le cas que LocalDb doit couvrir.
+  // (Bug corrigé : cet appel était auparavant sauté hors de Claude, d'où le
+  // message "stockage non disponible" dans l'app Android/PC.)
+  init();
 }
 </script>
 </body>
