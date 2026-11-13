@@ -420,10 +420,24 @@ function equipmentLabelFromCatalog(ex, equipmentType) {
 
 /* Équipement réellement utilisé pour UN exercice d'une séance déjà générée :
    se base sur load_signature (calculé au moment de la génération à partir du
-   profil réel), plus fidèle qu'une relecture du catalogue seul. */
+   profil réel), plus fidèle qu'une relecture du catalogue seul.
+   Demande explicite ("dans la séance il n'est pas indiqué quelle charge est
+   attribué à quelle exercice") : affiche désormais aussi le poids en kg, pas
+   seulement le nombre+mot d'implément. Et avec le rack multi-poids actif,
+   chaque exercice peut avoir été assigné à un implément différent
+   (kettlebell OU haltère, voir selectRackEntryForExercise/
+   effectiveKbProfile) -- sig.equipment_type (posé par loadSignature, copie
+   de p.equipmentType APRÈS substitution rack pour CET exercice précis) est
+   donc préféré au paramètre equipmentType global quand il est présent ; ce
+   dernier reste le repli pour une séance plus ancienne, sauvegardée avant
+   l'ajout de ce champ à load_signature. */
 function equipmentLabelFromSig(sig, equipmentType) {
   if (!sig || sig.load_type !== "kettlebell") return "Poids du corps";
-  return sig.load_count >= 2 ? "2 " + equipmentWord(2, equipmentType) : "1 " + equipmentWord(1, equipmentType);
+  var type = sig.equipment_type || equipmentType;
+  var word = sig.load_count >= 2 ? equipmentWord(2, type) : equipmentWord(1, type);
+  var label = (sig.load_count >= 2 ? "2 " : "1 ") + word;
+  if (sig.load_kg) label += " de " + sig.load_kg + " kg";
+  return label;
 }
 
 /* Exercices au poids du corps (équipement optionnel "kettlebell:1_optional")
@@ -624,7 +638,13 @@ function requirementsMet(ex, p) {
   if (p.blockedExerciseIds && p.blockedExerciseIds[ex.id]) return false;
   // Choix d'implément haltère (demande explicite) : la famille balistique
   // kettlebell-only disparaît du pool, tout le reste du catalogue kettlebell
-  // reste proposé normalement (juste réétiqueté à l'affichage).
+  // reste proposé normalement (juste réétiqueté à l'affichage). Fonctionne
+  // aussi bien en profil à poids unique (p.equipmentType global) qu'en mode
+  // rack multi-poids : effectiveKbProfile() ci-dessus a alors déjà réglé
+  // p.equipmentType sur le type de l'entrée du rack choisie PAR
+  // selectRackEntryForExercise POUR CET EXERCICE (qui exclut déjà les
+  // entrées "dumbbell" pour ces mêmes ids) -- ce test reste donc correct
+  // sans aucune autre modification.
   if (p.equipmentType === "dumbbell" && DUMBBELL_INCOMPATIBLE_IDS.indexOf(ex.id) !== -1) return false;
   var req = ex.equipment_requirements || [];
   for (var i = 0; i < req.length; i++) {
@@ -742,7 +762,15 @@ function loadSignature(ex, p, level) {
     load_type: usesKb ? "kettlebell" : "bodyweight",
     load_kg: usesKb ? p.kettlebellWeightKg : 0,
     load_count: count,
-    hold_mode: usesKb ? (ex.load_mode || "bodyweight") : "bodyweight"
+    hold_mode: usesKb ? (ex.load_mode || "bodyweight") : "bodyweight",
+    // Implément réellement assigné à CET exercice (kettlebell/dumbbell) :
+    // égal à p.equipmentType global sauf en mode rack multi-poids, où
+    // effectiveKbProfile() (appelé juste au-dessus) a pu le remplacer par le
+    // type propre à l'entrée du rack choisie pour cet exercice précis. Non
+    // lu par calKey (clé de calibration inchangée) ; seulement utilisé à
+    // l'affichage (equipmentLabelFromSig) et pour le nom affiché
+    // (adjustEquipmentWording, voir generateWorkout).
+    equipment_type: p.equipmentType
   };
 }
 
@@ -781,9 +809,13 @@ var KETTLEBELL_LEVEL_REFERENCE_KG = { beginner: 12, intermediate: 16, advanced: 
    exercice"). Profil optionnel, désactivé par défaut (comportement
    historique à un seul poids totalement inchangé tant que
    kettlebellRackEnabled est faux ou kettlebellRack est vide) :
-   p.kettlebellRack = liste de { weightKg, count } (count valant 1 ou 2,
-   comme kettlebellCount aujourd'hui) représentant chaque poids réellement
-   possédé, en plusieurs quantités.
+   p.kettlebellRack = liste de { weightKg, count, equipmentType } (count
+   valant 1 ou 2, comme kettlebellCount aujourd'hui ; equipmentType valant
+   "kettlebell" ou "dumbbell", ajouté après coup -- demande explicite "il
+   manque la capacité d'indiqué s'il s'agit de ktb ou d'haltère dans le
+   multi rack", entrées plus anciennes sans ce champ traitées comme
+   "kettlebell") représentant chaque poids réellement possédé, en plusieurs
+   quantités, avec son implément propre.
 
    Politique de choix CONFIRMÉE explicitement par l'utilisateur après
    clarification : "le poids lourd tire vers moins de répétition et le
@@ -814,16 +846,41 @@ function rackBiasForExercise(ex, level) {
 /* Choisit, parmi les poids du rack, celui à utiliser pour CET exercice.
    Retourne null si le rack est absent/vide (aucune substitution -- le
    profil à poids unique continue de s'appliquer tel quel), ou
-   {weightKg:0, count:0} si aucun poids du rack ne satisfait l'exigence
-   d'équipement de l'exercice (équivalent à ne pas en posséder, laisse
-   requirementsMet exclure l'exercice normalement). */
+   {weightKg:0, count:0, equipmentType:"kettlebell"} si aucun poids du rack
+   ne satisfait l'exigence d'équipement (quantité OU type kettlebell/
+   dumbbell) de l'exercice (équivalent à ne pas en posséder, laisse
+   requirementsMet exclure l'exercice normalement). Sinon, retourne aussi
+   l'equipmentType de l'entrée du rack choisie (pas seulement weightKg/
+   count), pour affichage et pour le nom d'exercice (voir
+   adjustEquipmentWording dans generateWorkout). */
 function selectRackEntryForExercise(ex, p, level) {
   var rack = p.kettlebellRack;
   if (!rack || !rack.length) return null;
   var req = ex.equipment_requirements || [];
   var needsTwo = req.indexOf("kettlebell:2") !== -1 || ex.catalog_status === "conditional_two_kettlebells";
-  var feasible = rack.filter(function (r) { return r && r.weightKg > 0 && (needsTwo ? (r.count || 0) >= 2 : (r.count || 0) >= 1); });
-  if (!feasible.length) return { weightKg: 0, count: 0 };
+  // Type d'implément par entrée (demande explicite : "indiqué s'il s'agit
+  // de ktb ou d'haltère dans le multi rack") : chaque entrée du rack
+  // déclare désormais son propre equipmentType ("kettlebell" par défaut,
+  // entrées existantes sans le champ comprises -- rétrocompatible). Les
+  // mouvements balistiques kettlebell-only (DUMBBELL_INCOMPATIBLE_IDS) ne
+  // peuvent être servis que par une entrée "kettlebell" du rack, même si
+  // d'autres entrées "dumbbell" seraient par ailleurs assez lourdes/en
+  // quantité suffisante -- symétrique de l'ancien blocage global
+  // equipmentType==="dumbbell" en requirementsMet, mais désormais PAR
+  // ENTRÉE plutôt que pour tout le profil.
+  var incompatible = DUMBBELL_INCOMPATIBLE_IDS.indexOf(ex.id) !== -1;
+  var feasible = rack.filter(function (r) {
+    if (!r || !(r.weightKg > 0) || (needsTwo ? (r.count || 0) < 2 : (r.count || 0) < 1)) return false;
+    if (incompatible && (r.equipmentType || "kettlebell") === "dumbbell") return false;
+    return true;
+  });
+  // weightKg:0/count:0 : aucune entrée (de n'importe quel type) ne
+  // satisfait l'exigence de quantité, OU (si incompatible) seules des
+  // entrées "dumbbell" existent pour un mouvement kettlebell-only -- dans
+  // les deux cas requirementsMet rejette déjà l'exercice via le compteur
+  // d'équipement à 0 (equipment_requirements), quel que soit l'equipmentType
+  // renvoyé ici ; "kettlebell" est donc juste la valeur neutre par défaut.
+  if (!feasible.length) return { weightKg: 0, count: 0, equipmentType: "kettlebell" };
   var safetyCat = loadSafetyCategory(ex);
   var ceilings = safetyCat && LOAD_SAFETY_CEILING_KG[safetyCat];
   var ceilingForLevel = ceilings ? ceilings[level] * sexStrengthFactor(p.sex, ex.group) : Infinity;
@@ -846,7 +903,7 @@ function selectRackEntryForExercise(ex, p, level) {
     var pool = underCeiling.length ? underCeiling : ascending;
     pick = pool.slice().sort(function (a, b) { return Math.abs(a.weightKg - ref) - Math.abs(b.weightKg - ref); })[0];
   }
-  return { weightKg: pick.weightKg, count: needsTwo ? 2 : (pick.count || 1) };
+  return { weightKg: pick.weightKg, count: needsTwo ? 2 : (pick.count || 1), equipmentType: pick.equipmentType || "kettlebell" };
 }
 
 /* Point d'entrée unique utilisé par requirementsMet()/loadSignature() :
@@ -860,10 +917,18 @@ function effectiveKbProfile(ex, p, level) {
   if (!p.kettlebellRackEnabled || !Array.isArray(p.kettlebellRack) || !p.kettlebellRack.length) return p;
   var picked = selectRackEntryForExercise(ex, p, level);
   if (!picked) return p;
-  if (picked.weightKg === p.kettlebellWeightKg && picked.count === p.kettlebellCount) return p;
+  var pickedType = picked.equipmentType || "kettlebell";
+  // Implément par entrée (demande explicite) : equipmentType fait désormais
+  // partie de la comparaison de no-op ci-dessous -- sans ça, un
+  // poids/quantité identique à p mais d'un type différent (ex. l'entrée
+  // unique "héritée" du profil, maintenant retypée "dumbbell" dans le
+  // rack) serait retourné tel quel (p inchangé), gardant p.equipmentType
+  // ("kettlebell") au lieu du type réellement choisi pour CET exercice.
+  if (picked.weightKg === p.kettlebellWeightKg && picked.count === p.kettlebellCount && pickedType === p.equipmentType) return p;
   var clone = Object.assign({}, p);
   clone.kettlebellWeightKg = picked.weightKg;
   clone.kettlebellCount = picked.count;
+  clone.equipmentType = pickedType;
   return clone;
 }
 
@@ -1520,7 +1585,12 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     // decideKettlebellLoadCount a basculé la charge, pour ne pas afficher un
     // nom "à deux mains"/"goblet" (1 kettlebell) avec un badge "2 kettlebells".
     var displayName = (sig.load_count >= 2 && ex.two_kb_capable && ex.two_kb_name_fr) ? ex.two_kb_name_fr : ex.name_fr;
-    displayName = adjustEquipmentWording(displayName, p.equipmentType);
+    // sig.equipment_type (posé par loadSignature) plutôt que p.equipmentType
+    // global : en mode rack multi-poids, CET exercice peut avoir été
+    // assigné à un implément différent du réglage global du profil (voir
+    // effectiveKbProfile/selectRackEntryForExercise) -- le nom affiché doit
+    // suivre ce choix par exercice, pas le réglage global.
+    displayName = adjustEquipmentWording(displayName, sig.equipment_type);
     return {
       exercise_id: ex.id, name: displayName, group: ex.group, movement_pattern: ex.movement_pattern,
       primary_muscles: ex.primary_muscles || [], secondary_muscles: ex.secondary_muscles || [],
@@ -2682,6 +2752,10 @@ function renderExerciseItem(ex, num, current) {
     '</div>';
   if (ex.coaching_notes) html += '<div class="ex-notes">' + esc(ex.coaching_notes) + '</div>';
   html += '<div class="ex-flags"><span class="chip neutral">' + esc(equipmentLabelFromSig(ex.load_signature, STATE.profile && STATE.profile.equipmentType)) + '</span></div>';
+  // equipmentLabelFromSig lit en priorité ex.load_signature.equipment_type
+  // (implément+poids réellement choisis pour CET exercice, voir
+  // loadSignature) ; STATE.profile.equipmentType ci-dessus n'est plus qu'un
+  // repli pour une séance générée avant l'ajout de ce champ.
   if (ex.safety_flags && ex.safety_flags.length) {
     html += '<div class="ex-flags">' + ex.safety_flags.map(function (f) { return '<span class="chip warn">' + esc(f) + '</span>'; }).join(" ") + '</div>';
   }
@@ -3538,6 +3612,12 @@ function renderSessionDetail(s) {
     html += '<div class="exercise-item">';
     html += '<div class="ex-head"><span class="ex-name"><span class="ex-num">' + (i + 1) + '</span>' + esc(ex.name) + '</span>' +
       '<span class="ex-qty tabular">' + esc(exerciseQtyLabel(ex)) + '</span></div>';
+    // Charge attribuée à CET exercice (demande explicite : "dans la séance
+    // il n'est pas indiqué quelle charge est attribué à quelle exercice"),
+    // même mécanisme que renderExerciseItem (séance en cours) -- absent ici
+    // jusqu'à présent, le détail d'une séance déjà réalisée ne montrait que
+    // la quantité prescrite, jamais l'implément/le poids utilisé.
+    html += '<div class="ex-flags"><span class="chip neutral">' + esc(equipmentLabelFromSig(ex.load_signature, STATE.profile && STATE.profile.equipmentType)) + '</span></div>';
     if (fr) {
       var lbl = ACTION_LABELS[fr.action] || [fr.action, "neutral"];
       html += '<div class="ex-flags">' +
@@ -4370,22 +4450,27 @@ function renderProfileSwitcher() {
 function ensureRackDraftInitialized(p) {
   if (STATE.profileRackDraft == null) {
     STATE.profileRackDraft = (p.kettlebellRack && p.kettlebellRack.length)
-      ? p.kettlebellRack.map(function (r) { return { weightKg: r.weightKg, count: r.count }; })
-      : [{ weightKg: p.kettlebellWeightKg || 16, count: 2 }];
+      // equipmentType : rétrocompatible avec les lignes de rack enregistrées
+      // avant l'ajout de ce champ (repli "kettlebell").
+      ? p.kettlebellRack.map(function (r) { return { weightKg: r.weightKg, count: r.count, equipmentType: r.equipmentType || "kettlebell" }; })
+      : [{ weightKg: p.kettlebellWeightKg || 16, count: 2, equipmentType: p.equipmentType || "kettlebell" }];
   }
   if (STATE.profileRackEnabled == null) STATE.profileRackEnabled = !!p.kettlebellRackEnabled;
 }
 
 function renderRackEditor() {
   var rows = STATE.profileRackDraft || [];
-  var html = '<div class="sub" style="margin:4px 0 8px;">Déclare chaque poids que tu possèdes avec sa quantité (1 ou 2). Pour chaque exercice, le poids le plus adapté est choisi automatiquement : plus lourd pour les mouvements à peu de répétitions, plus léger pour ceux à beaucoup de répétitions.</div>' +
+  var html = '<div class="sub" style="margin:4px 0 8px;">Déclare chaque poids que tu possèdes avec sa quantité (1 ou 2) et son implément (kettlebell ou haltère). Pour chaque exercice, le poids le plus adapté est choisi automatiquement : plus lourd pour les mouvements à peu de répétitions, plus léger pour ceux à beaucoup de répétitions. Les mouvements balistiques propres à la kettlebell (swing, clean, snatch…) n\'utilisent jamais une entrée déclarée « Haltère ».</div>' +
     '<div id="rackRows">' +
     rows.map(function (row, i) {
-      return '<div class="row rack-row" data-idx="' + i + '" style="margin-bottom:8px; align-items:flex-end;">' +
+      var equipType = row.equipmentType || "kettlebell";
+      return '<div class="row rack-row" data-idx="' + i + '" style="margin-bottom:8px; align-items:flex-end; flex-wrap:wrap;">' +
         '<label class="field" style="flex:1; margin-bottom:0;"><span class="label-text">Poids (kg)</span>' +
         '<input type="number" class="rack-weight" min="2" max="48" step="1" value="' + row.weightKg + '"></label>' +
         '<label class="field" style="flex:1; margin-bottom:0;"><span class="label-text">Quantité</span>' +
         '<select class="rack-count"><option value="1"' + (row.count === 1 ? " selected" : "") + '>1</option><option value="2"' + (row.count === 2 ? " selected" : "") + '>2</option></select></label>' +
+        '<label class="field" style="flex:1; margin-bottom:0;"><span class="label-text">Implément</span>' +
+        '<select class="rack-equip"><option value="kettlebell"' + (equipType === "kettlebell" ? " selected" : "") + '>Kettlebell</option><option value="dumbbell"' + (equipType === "dumbbell" ? " selected" : "") + '>Haltère</option></select></label>' +
         '<button class="btn ghost small rack-remove" type="button" style="flex:0 0 auto;">✕</button>' +
         '</div>';
     }).join("") +
@@ -4517,7 +4602,9 @@ function syncRackDraftFromDom() {
   STATE.profileRackDraft = Array.prototype.map.call(rowEls, function (rowEl) {
     var w = parseFloat(rowEl.querySelector(".rack-weight").value) || 0;
     var c = parseInt(rowEl.querySelector(".rack-count").value, 10) || 1;
-    return { weightKg: w, count: c };
+    var equipEl = rowEl.querySelector(".rack-equip");
+    var t = (equipEl && equipEl.value === "dumbbell") ? "dumbbell" : "kettlebell";
+    return { weightKg: w, count: c, equipmentType: t };
   });
 }
 
@@ -4538,7 +4625,12 @@ function attachProfilEvents() {
   var addRowBtn = $("#rackAddRowBtn");
   if (addRowBtn) addRowBtn.addEventListener("click", function () {
     syncRackDraftFromDom();
-    STATE.profileRackDraft.push({ weightKg: 16, count: 1 });
+    // Nouvelle ligne : implément par défaut = implément global actuellement
+    // sélectionné (#f_equip_type), pour éviter de devoir le re-choisir à
+    // chaque ajout quand tout le rack est du même type.
+    var equipSel = $("#f_equip_type");
+    var defaultType = (equipSel && equipSel.value === "dumbbell") ? "dumbbell" : "kettlebell";
+    STATE.profileRackDraft.push({ weightKg: 16, count: 1, equipmentType: defaultType });
     render();
   });
   document.querySelectorAll(".rack-remove").forEach(function (btn) {
@@ -4592,7 +4684,9 @@ function attachProfilEvents() {
     // est simplement ignorée plutôt que de bloquer l'enregistrement.
     syncRackDraftFromDom();
     var rackEnabled = $("#f_rack_enabled") ? $("#f_rack_enabled").checked : false;
-    var rackRows = (STATE.profileRackDraft || []).filter(function (r) { return r.weightKg > 0 && (r.count === 1 || r.count === 2); });
+    var rackRows = (STATE.profileRackDraft || [])
+      .filter(function (r) { return r.weightKg > 0 && (r.count === 1 || r.count === 2); })
+      .map(function (r) { return { weightKg: r.weightKg, count: r.count, equipmentType: r.equipmentType === "dumbbell" ? "dumbbell" : "kettlebell" }; });
     var formData = {
       name: $("#f_name").value,
       sex: $("#f_sex").value,
