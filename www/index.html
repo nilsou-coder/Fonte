@@ -1808,19 +1808,22 @@ LocalDb.prototype.collection = function (path) {
 // Équivalent local de la capacité "downloads" de l'artefact (demande : même
 // bouton d'export d'image de séance, utilisable hors de claude.ai).
 //
-// Bug corrigé : la première version ne déclenchait qu'un <a download>, qui
-// fonctionne dans un vrai navigateur (Electron inclus) mais PAS dans la
-// WebView Android utilisée par l'app Capacitor -- celle-ci n'a aucune
-// gestion native du téléchargement de blob, donc le clic ne faisait
-// strictement rien (exactement le symptôme "l'export ne fonctionne pas").
-//
-// Sur mobile, on utilise maintenant en priorité l'API Web Share
-// (navigator.share avec un fichier), qui ouvre le vrai menu de partage
-// Android (Messages, WhatsApp, etc.) -- ce qui correspond d'ailleurs mieux
-// à l'intention ("partager la séance") que le simple fait de l'enregistrer
-// dans Téléchargements. On ne retombe sur le <a download> que si le
-// partage natif n'est pas disponible (Electron, vieux navigateur) ou que
-// le fichier n'est pas partageable.
+// Historique de ce correctif (deux tentatives précédentes insuffisantes) :
+// 1) <a download> seul : fonctionne dans un vrai navigateur (Electron
+//    inclus) mais PAS dans la WebView Android de l'app Capacitor, qui n'a
+//    aucune gestion native du téléchargement de blob -> le clic ne
+//    déclenchait strictement rien.
+// 2) API Web Share (navigator.share) en priorité, repli sur (1) sinon :
+//    toujours rien sur le téléphone testé -> signifie que soit
+//    navigator.share/canShare n'existe pas sur la version de WebView
+//    installée, soit le partage de fichiers n'y est pas supporté -> on
+//    retombait silencieusement sur le même (1), cassé.
+// 3) (version actuelle) pont natif Capacitor (Filesystem + Share) en
+//    priorité sur Android : ça n'utilise PAS l'API web du tout, donc ça ne
+//    dépend pas de la version de Chrome/WebView du téléphone -- c'est un
+//    appel direct au système de partage Android via le pont natif que
+//    Capacitor injecte toujours (window.Capacitor). Web Share puis
+//    <a download> restent en repli, pour PC/navigateur/vieux Android.
 function localDownloadsShim() {
   function downloadViaAnchor(blob, filename, resolve, reject) {
     try {
@@ -1831,32 +1834,66 @@ function localDownloadsShim() {
       setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); resolve(); }, 150);
     } catch (e) { reject(e); }
   }
+  function viaWebShareThenAnchor(blob, filename, resolve, reject) {
+    var canUseWebShare = typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof File === "function";
+    if (canUseWebShare) {
+      var file;
+      try { file = new File([blob], filename, { type: blob.type || "application/octet-stream" }); }
+      catch (e) { file = null; }
+      var shareable = false;
+      try { shareable = !!file && (typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] })); }
+      catch (e) { shareable = false; }
+      if (shareable) {
+        navigator.share({ files: [file] }).then(resolve, function (err) {
+          if (err && err.name === "AbortError") { resolve(); return; }
+          downloadViaAnchor(blob, filename, resolve, reject);
+        });
+        return;
+      }
+    }
+    downloadViaAnchor(blob, filename, resolve, reject);
+  }
+  function blobToBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onloadend = function () {
+        var result = String(reader.result || "");
+        var idx = result.indexOf(",");
+        resolve(idx >= 0 ? result.slice(idx + 1) : result);
+      };
+      reader.onerror = function () { reject(reader.error || new Error("FileReader a échoué")); };
+      reader.readAsDataURL(blob);
+    });
+  }
+  // null si le pont natif Capacitor (ou ses plugins Filesystem/Share)
+  // n'est pas présent -> permet à l'appelant de passer directement au
+  // repli web sans tenter quoi que ce soit côté natif.
+  function viaCapacitorShare(blob, filename) {
+    var Cap = (typeof window !== "undefined") ? window.Capacitor : null;
+    var Filesystem = Cap && Cap.Plugins && Cap.Plugins.Filesystem;
+    var Share = Cap && Cap.Plugins && Cap.Plugins.Share;
+    if (!Filesystem || !Share) return null;
+    return blobToBase64(blob).then(function (base64) {
+      return Filesystem.writeFile({ path: filename, data: base64, directory: "CACHE" });
+    }).then(function (res) {
+      return Share.share({ url: res.uri, dialogTitle: "Partager la séance" });
+    });
+  }
   return {
     save: function (opts) {
       return new Promise(function (resolve, reject) {
         try {
           var blob = (opts.data instanceof Blob) ? opts.data : new Blob([opts.data]);
           var filename = opts.filename || "export";
-          var canUseWebShare = typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof File === "function";
-          if (canUseWebShare) {
-            var file;
-            try { file = new File([blob], filename, { type: blob.type || "application/octet-stream" }); }
-            catch (e) { file = null; }
-            var shareable = false;
-            try { shareable = !!file && (typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] })); }
-            catch (e) { shareable = false; }
-            if (shareable) {
-              navigator.share({ files: [file] }).then(resolve, function (err) {
-                // Partage fermé/annulé par l'utilisateur : pas une erreur à
-                // signaler, juste un choix (cohérent avec le traitement des
-                // refus de la vraie capacité "downloads", voir appelant).
-                if (err && err.name === "AbortError") { resolve(); return; }
-                downloadViaAnchor(blob, filename, resolve, reject);
-              });
-              return;
-            }
+          var nativeShare = viaCapacitorShare(blob, filename);
+          if (nativeShare) {
+            nativeShare.then(function () { resolve(); }, function (err) {
+              console.error("Partage natif Capacitor en échec, repli web :", err);
+              viaWebShareThenAnchor(blob, filename, resolve, reject);
+            });
+            return;
           }
-          downloadViaAnchor(blob, filename, resolve, reject);
+          viaWebShareThenAnchor(blob, filename, resolve, reject);
         } catch (e) { reject(e); }
       });
     }
@@ -2542,7 +2579,11 @@ async function handleExportSessionImage() {
     var isDecline = code === "declined" || code === "cancelled" || code === "dismissed" || code === "not_granted";
     if (!isDecline) {
       console.error(e);
-      showToast("Échec de l'export de l'image.");
+      // Détail de l'erreur inclus dans le message (temporaire, utile pour
+      // diagnostiquer à distance un souci propre à un appareil précis sans
+      // accès à la console/aux logs de cet appareil).
+      var detail = e && e.message ? " (" + e.message + ")" : "";
+      showToast("Échec de l'export de l'image." + detail);
     }
   }
 }
