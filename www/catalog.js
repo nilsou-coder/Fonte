@@ -6941,24 +6941,24 @@ const EXERCISE_CATALOG = [
     "prescription_by_level": {
       "beginner": {
         "range": [
-          0,
-          0
+          4,
+          5
         ],
         "unit": "reps",
         "target_work_seconds": [
-          0,
-          0
+          25,
+          30
         ]
       },
       "intermediate": {
         "range": [
-          0,
-          0
+          5,
+          7
         ],
         "unit": "reps",
         "target_work_seconds": [
-          0,
-          0
+          28,
+          35
         ]
       },
       "advanced": {
@@ -6980,7 +6980,7 @@ const EXERCISE_CATALOG = [
       "grip": 3,
       "stability": 3
     },
-    "minimum_level": "advanced",
+    "minimum_level": "beginner",
     "compatible_formats": [
       "emom",
       "amrap",
@@ -7724,87 +7724,6 @@ const EXERCISE_CATALOG = [
       "arreter_si_douleur_epaule"
     ],
     "regression_id": "mid_range_isometric_hang",
-    "progression_id": null,
-    "source_refs": [],
-    "family_role": "accessory_only",
-    "variant_id": "standard"
-  },
-  {
-    "id": "kb_face_pull",
-    "name_fr": "Face pull kettlebell léger",
-    "name_en": "Light kettlebell face pull",
-    "group": "upper_pull",
-    "movement_pattern": "posterior_shoulder_pull_isolation",
-    "primary_muscles": [
-      "deltoides_posterieurs",
-      "trapèzes"
-    ],
-    "secondary_muscles": [
-      "rhomboides",
-      "coiffe_rotateurs"
-    ],
-    "equipment_requirements": [
-      "kettlebell:1"
-    ],
-    "load_mode": "kettlebell_two_hands_light_load",
-    "laterality": "bilateral",
-    "prescription_by_level": {
-      "beginner": {
-        "range": [
-          10,
-          12
-        ],
-        "unit": "reps",
-        "target_work_seconds": [
-          20,
-          30
-        ]
-      },
-      "intermediate": {
-        "range": [
-          12,
-          15
-        ],
-        "unit": "reps",
-        "target_work_seconds": [
-          25,
-          35
-        ]
-      },
-      "advanced": {
-        "range": [
-          15,
-          18
-        ],
-        "unit": "reps",
-        "target_work_seconds": [
-          30,
-          40
-        ]
-      }
-    },
-    "difficulty_1_to_5": {
-      "muscular": 2,
-      "technical": 2,
-      "cardio": 1,
-      "grip": 1,
-      "stability": 2
-    },
-    "minimum_level": "intermediate",
-    "compatible_formats": [
-      "emom",
-      "amrap",
-      "interval"
-    ],
-    "eligible_as_primary_family_exercise": false,
-    "catalog_status": "active",
-    "feedback_axis": "reps_and_time",
-    "coaching_notes": "Tirer la cloche vers le visage, coudes hauts, en serrant les omoplates. Accessoire rear-delt, charge toujours légère.",
-    "safety_flags": [
-      "charge_legere_obligatoire",
-      "ne_pas_hausser_les_epaules"
-    ],
-    "regression_id": null,
     "progression_id": null,
     "source_refs": [],
     "family_role": "accessory_only",
@@ -11168,6 +11087,803 @@ const EXERCISE_CATALOG = [
     "feedback_axis": "reps",
     "coaching_notes": "En position bear plank (genoux décollés du sol), toucher l'épaule opposée avec la main sans faire basculer le bassin.",
     "safety_flags": [],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "dumbbell_lateral_raise",
+    "name_fr": "Élévation latérale",
+    "name_en": "Dumbbell lateral raise",
+    "group": "upper_push",
+    "movement_pattern": "shoulder_isolation_raise_lateral",
+    "primary_muscles": [
+      "deltoides_lateraux"
+    ],
+    "secondary_muscles": [
+      "trapezes"
+    ],
+    "equipment_requirements": [
+      "kettlebell:2"
+    ],
+    "load_mode": "kettlebell_two_hands_lateral_raise",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          10,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          20,
+          30
+        ]
+      },
+      "intermediate": {
+        "range": [
+          12,
+          15
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "advanced": {
+        "range": [
+          15,
+          18
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 2,
+      "technical": 2,
+      "cardio": 1,
+      "grip": 1,
+      "stability": 2
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": false,
+    "catalog_status": "conditional_two_kettlebells",
+    "feedback_axis": "reps",
+    "coaching_notes": "Monter les bras tendus sur les côtés jusqu'à hauteur d'épaule, coudes légèrement fléchis ; charge toujours très légère, ne jamais utiliser l'élan du buste.",
+    "safety_flags": [
+      "charge_tres_legere_obligatoire",
+      "ne_pas_hausser_les_epaules"
+    ],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "accessory_only",
+    "variant_id": "standard"
+  },
+  {
+    "id": "dumbbell_rear_delt_fly",
+    "name_fr": "Oiseau (élévation arrière buste penché)",
+    "name_en": "Bent-over rear delt fly",
+    "group": "upper_pull",
+    "movement_pattern": "shoulder_isolation_raise_rear_delt",
+    "primary_muscles": [
+      "deltoides_posterieurs"
+    ],
+    "secondary_muscles": [
+      "rhomboides",
+      "trapezes"
+    ],
+    "equipment_requirements": [
+      "kettlebell:2"
+    ],
+    "load_mode": "kettlebell_two_hands_bent_over_raise",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          10,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          20,
+          30
+        ]
+      },
+      "intermediate": {
+        "range": [
+          12,
+          15
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "advanced": {
+        "range": [
+          15,
+          18
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 2,
+      "technical": 3,
+      "cardio": 1,
+      "grip": 1,
+      "stability": 3
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": false,
+    "catalog_status": "conditional_two_kettlebells",
+    "feedback_axis": "reps",
+    "coaching_notes": "Buste penché en avant, dos plat, écarter les bras tendus vers l'arrière-haut ; charge toujours très légère, mouvement contrôlé sans élan.",
+    "safety_flags": [
+      "charge_tres_legere_obligatoire",
+      "dos_plat_colonne_neutre"
+    ],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "accessory_only",
+    "variant_id": "standard"
+  },
+  {
+    "id": "dumbbell_front_raise_two_hands",
+    "name_fr": "Élévation frontale à deux mains",
+    "name_en": "Two-hand front raise",
+    "group": "upper_push",
+    "movement_pattern": "shoulder_isolation_raise_frontal",
+    "primary_muscles": [
+      "deltoides_anterieurs"
+    ],
+    "secondary_muscles": [
+      "trapezes"
+    ],
+    "equipment_requirements": [
+      "kettlebell:1"
+    ],
+    "load_mode": "kettlebell_two_hands_light_load",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          10,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          20,
+          30
+        ]
+      },
+      "intermediate": {
+        "range": [
+          12,
+          15
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "advanced": {
+        "range": [
+          15,
+          18
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 2,
+      "technical": 2,
+      "cardio": 1,
+      "grip": 1,
+      "stability": 2
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": false,
+    "catalog_status": "active",
+    "feedback_axis": "reps",
+    "coaching_notes": "Tenir une seule charge à deux mains devant soi, monter bras tendus jusqu'à hauteur d'épaule ; version plus stable que l'élévation frontale à une charge par main, charge toujours très légère.",
+    "safety_flags": [
+      "charge_tres_legere_obligatoire"
+    ],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "accessory_only",
+    "variant_id": "standard"
+  },
+  {
+    "id": "dumbbell_standing_shoulder_press",
+    "name_fr": "Développé militaire à deux haltères, debout",
+    "name_en": "Standing two-dumbbell shoulder press",
+    "group": "upper_push",
+    "movement_pattern": "vertical_push_bilateral_standing",
+    "primary_muscles": [
+      "deltoides_anterieurs",
+      "triceps"
+    ],
+    "secondary_muscles": [
+      "trapezes",
+      "transverse"
+    ],
+    "equipment_requirements": [
+      "kettlebell:2"
+    ],
+    "load_mode": "kettlebell_two_hands_overhead_press",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          5,
+          7
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "intermediate": {
+        "range": [
+          7,
+          10
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      },
+      "advanced": {
+        "range": [
+          10,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          35,
+          45
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 3,
+      "technical": 3,
+      "cardio": 2,
+      "grip": 2,
+      "stability": 3
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "conditional_two_kettlebells",
+    "feedback_axis": "reps_and_time",
+    "coaching_notes": "Debout, une charge dans chaque main à hauteur d'épaule, presser simultanément au-dessus de la tête sans cambrer le bas du dos.",
+    "safety_flags": [
+      "gainage_actif",
+      "ne_pas_cambrer_le_bas_du_dos"
+    ],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "dumbbell_bent_over_row",
+    "name_fr": "Rowing buste penché à deux haltères, debout",
+    "name_en": "Standing bent-over two-dumbbell row",
+    "group": "upper_pull",
+    "movement_pattern": "horizontal_pull_bilateral_standing",
+    "primary_muscles": [
+      "grand_dorsal",
+      "trapezes"
+    ],
+    "secondary_muscles": [
+      "deltoides_posterieurs",
+      "biceps"
+    ],
+    "equipment_requirements": [
+      "kettlebell:2"
+    ],
+    "load_mode": "kettlebell_two_hands_bent_over_row",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          6,
+          8
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "intermediate": {
+        "range": [
+          8,
+          10
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      },
+      "advanced": {
+        "range": [
+          10,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          35,
+          45
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 3,
+      "technical": 3,
+      "cardio": 2,
+      "grip": 2,
+      "stability": 3
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "conditional_two_kettlebells",
+    "feedback_axis": "reps_and_time",
+    "coaching_notes": "Buste penché en avant, dos plat, une charge dans chaque main, tirer simultanément vers les hanches en serrant les omoplates.",
+    "safety_flags": [
+      "dos_plat_colonne_neutre",
+      "genoux_legerement_flechis"
+    ],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "dumbbell_alternating_curl",
+    "name_fr": "Curl alterné à deux haltères, debout",
+    "name_en": "Standing alternating dumbbell curl",
+    "group": "upper_pull",
+    "movement_pattern": "elbow_flexion_alternating",
+    "primary_muscles": [
+      "biceps"
+    ],
+    "secondary_muscles": [
+      "avant_bras"
+    ],
+    "equipment_requirements": [
+      "kettlebell:2"
+    ],
+    "load_mode": "kettlebell_two_hands_alternating_curl",
+    "laterality": "alternating_sides",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          6,
+          8
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "intermediate": {
+        "range": [
+          8,
+          10
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      },
+      "advanced": {
+        "range": [
+          10,
+          12
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          35,
+          45
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 2,
+      "technical": 1,
+      "cardio": 1,
+      "grip": 2,
+      "stability": 1
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": false,
+    "catalog_status": "conditional_two_kettlebells",
+    "feedback_axis": "reps",
+    "coaching_notes": "Debout, une charge dans chaque main, fléchir un bras à la fois en gardant le coude fixe contre le buste, sans élan.",
+    "safety_flags": [],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "accessory_only",
+    "variant_id": "standard"
+  },
+  {
+    "id": "kb_floor_press_bridge",
+    "name_fr": "Développé couché au sol à un bras, en pont",
+    "name_en": "Single-arm kettlebell floor press, hip bridge",
+    "group": "upper_push",
+    "movement_pattern": "horizontal_push_with_hip_bridge",
+    "primary_muscles": [
+      "pectoraux",
+      "triceps",
+      "grand_fessier"
+    ],
+    "secondary_muscles": [
+      "deltoides_anterieurs",
+      "obliques",
+      "ischio_jambiers"
+    ],
+    "equipment_requirements": [
+      "kettlebell:1",
+      "floor"
+    ],
+    "load_mode": "kettlebell_one_hand",
+    "laterality": "unilateral_each_side",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          0,
+          0
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          0,
+          0
+        ]
+      },
+      "intermediate": {
+        "range": [
+          3,
+          4
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      },
+      "advanced": {
+        "range": [
+          5,
+          7
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          35,
+          45
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 3,
+      "technical": 3,
+      "cardio": 2,
+      "grip": 1,
+      "stability": 4
+    },
+    "minimum_level": "intermediate",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": false,
+    "catalog_status": "active",
+    "feedback_axis": "reps_and_time",
+    "coaching_notes": "Même développé couché au sol à un bras, mais hanches décollées du sol en pont fessier maintenu pendant tout l'exercice : ajoute une exigence de gainage et de fessiers.",
+    "safety_flags": [
+      "bassin_stable_sans_bascule",
+      "amplitude_sans_douleur_epaule"
+    ],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "accessory_only",
+    "variant_id": "standard"
+  },
+  {
+    "id": "goblet_floor_press_bridge",
+    "name_fr": "Goblet bench press, en pont",
+    "name_en": "Goblet floor press, hip bridge",
+    "group": "upper_push",
+    "movement_pattern": "horizontal_push_bilateral_grip_with_hip_bridge",
+    "primary_muscles": [
+      "pectoraux",
+      "triceps",
+      "grand_fessier"
+    ],
+    "secondary_muscles": [
+      "deltoides_anterieurs",
+      "dentelé_anterieur",
+      "ischio_jambiers"
+    ],
+    "equipment_requirements": [
+      "kettlebell:1",
+      "floor"
+    ],
+    "load_mode": "kettlebell_one_held_by_horns_two_hands_floor",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          0,
+          0
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          0,
+          0
+        ]
+      },
+      "intermediate": {
+        "range": [
+          5,
+          6
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      },
+      "advanced": {
+        "range": [
+          7,
+          9
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          35,
+          45
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 3,
+      "technical": 3,
+      "cardio": 1,
+      "grip": 2,
+      "stability": 3
+    },
+    "minimum_level": "intermediate",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": false,
+    "catalog_status": "active",
+    "feedback_axis": "reps_and_time",
+    "coaching_notes": "Même goblet bench press, mais hanches décollées du sol en pont fessier maintenu pendant tout l'exercice : ajoute une exigence de gainage et de fessiers.",
+    "safety_flags": [
+      "bassin_stable_sans_bascule",
+      "poser_et_reprendre_la_charge_en_securite"
+    ],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "accessory_only",
+    "variant_id": "standard"
+  },
+  {
+    "id": "double_kb_floor_press_bridge",
+    "name_fr": "Floor press à deux kettlebells, en pont",
+    "name_en": "Double kettlebell floor press, hip bridge",
+    "group": "upper_push",
+    "movement_pattern": "horizontal_push_bilateral_with_hip_bridge",
+    "primary_muscles": [
+      "pectoraux",
+      "triceps",
+      "grand_fessier"
+    ],
+    "secondary_muscles": [
+      "deltoides_anterieurs",
+      "ischio_jambiers"
+    ],
+    "equipment_requirements": [
+      "kettlebell:2",
+      "floor"
+    ],
+    "load_mode": "kettlebell_two_hands_floor",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          0,
+          0
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          0,
+          0
+        ]
+      },
+      "intermediate": {
+        "range": [
+          0,
+          0
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          0,
+          0
+        ]
+      },
+      "advanced": {
+        "range": [
+          5,
+          7
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 4,
+      "technical": 3,
+      "cardio": 1,
+      "grip": 3,
+      "stability": 4
+    },
+    "minimum_level": "advanced",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": false,
+    "catalog_status": "conditional_two_kettlebells",
+    "feedback_axis": "reps_and_time",
+    "coaching_notes": "Même floor press à deux kettlebells/haltères, mais hanches décollées du sol en pont fessier maintenu pendant tout l'exercice.",
+    "safety_flags": [
+      "bassin_stable_sans_bascule"
+    ],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "accessory_only",
+    "variant_id": "standard"
+  },
+  {
+    "id": "loaded_half_squat_jump",
+    "name_fr": "Squat sauté demi-amplitude, charge en suitcase",
+    "name_en": "Loaded half-range jump squat (suitcase carry)",
+    "group": "lower_body",
+    "movement_pattern": "squat_jump_half_rom_loaded",
+    "primary_muscles": [
+      "quadriceps",
+      "grand_fessier",
+      "mollets"
+    ],
+    "secondary_muscles": [
+      "ischio_jambiers"
+    ],
+    "equipment_requirements": [
+      "kettlebell:2"
+    ],
+    "load_mode": "kettlebell_suitcase_both_hands",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          0,
+          0
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          0,
+          0
+        ]
+      },
+      "intermediate": {
+        "range": [
+          0,
+          0
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          0,
+          0
+        ]
+      },
+      "advanced": {
+        "range": [
+          6,
+          8
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          30
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 4,
+      "technical": 4,
+      "cardio": 4,
+      "grip": 2,
+      "stability": 4
+    },
+    "minimum_level": "advanced",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "conditional_two_kettlebells",
+    "feedback_axis": "reps_and_time",
+    "coaching_notes": "Charge tenue en suitcase (une dans chaque main, bras le long du corps), descendre à mi-amplitude puis sauter explosivement ; réceptionner genoux souples. Réservé à l'avancé : impact articulaire plus élevé qu'un squat sauté au poids du corps.",
+    "safety_flags": [
+      "sol_non_glissant_degage",
+      "reception_genoux_souples",
+      "arreter_si_douleur_articulaire"
+    ],
     "regression_id": null,
     "progression_id": null,
     "source_refs": [],

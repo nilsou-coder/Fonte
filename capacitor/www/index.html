@@ -484,6 +484,17 @@ function loadSafetyCategory(ex) {
   var group = ex.group || "";
   var isBilateral = lat.indexOf("bilateral") !== -1 && lat.indexOf("alternating") === -1 && lat.indexOf("unilateral") === -1;
   if (pattern === "shoulder_circumduction_control") return "shoulder_mobility";
+  // Élévations d'épaule en isolation (latérale, frontale, oiseau/arrière) —
+  // demande explicite : "que avec des très petites charges", quel que soit
+  // le niveau. Vérifié AVANT les branches group==="upper_push"/"upper_pull"
+  // ci-dessous (ces exercices appartiennent à l'un ou l'autre groupe selon
+  // le muscle ciblé) : sans cette priorité, elles retomberaient sur le
+  // plafond bien plus généreux de leur groupe (push_supported_unilateral /
+  // pull_bilateral), à l'opposé de l'intention. Plafond fixe à tous les
+  // niveaux, comme shoulder_mobility ci-dessus — ce n'est pas un repère de
+  // force qui progresse avec le niveau, c'est une consigne de charge légère
+  // par nature du mouvement.
+  if (pattern.indexOf("shoulder_isolation_raise") === 0) return "shoulder_isolation_light";
   if (pattern.indexOf("ballistic") !== -1) return isBilateral ? "ballistic_bilateral" : "ballistic_unilateral";
   if (group === "upper_push") {
     if (pattern.indexOf("vertical_push") === 0) return isBilateral ? "push_bilateral" : "press_overhead_unilateral";
@@ -559,7 +570,13 @@ var LOAD_SAFETY_CEILING_KG = {
   lunge_loaded: { beginner: 18, intermediate: 26, advanced: 40 },
   carry: { beginner: 28, intermediate: 36, advanced: 56 },
   core_light: { beginner: 14, intermediate: 18, advanced: 28 },
-  shoulder_mobility: { beginner: 12, intermediate: 12, advanced: 12 }
+  shoulder_mobility: { beginner: 12, intermediate: 12, advanced: 12 },
+  // Élévations d'épaule en isolation (latérale/frontale/oiseau) : plafond
+  // fixe et volontairement bas à tous les niveaux (demande explicite,
+  // "très petites charges") — légèrement sous shoulder_mobility, ces
+  // mouvements étant encore plus exposés à l'excès de charge (bras tendu,
+  // levier long) que le halo.
+  shoulder_isolation_light: { beginner: 8, intermediate: 8, advanced: 8 }
 };
 
 /* Vérifié contre les vraies données retrouvées (export de
