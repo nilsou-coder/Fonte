@@ -3752,6 +3752,7 @@ const EXERCISE_CATALOG = [
       "stability": 2
     },
     "minimum_level": "beginner",
+    "maximum_level": "intermediate",
     "compatible_formats": [
       "emom",
       "amrap",
@@ -5419,6 +5420,7 @@ const EXERCISE_CATALOG = [
       "stability": 2
     },
     "minimum_level": "beginner",
+    "maximum_level": "intermediate",
     "compatible_formats": [
       "emom",
       "amrap",
@@ -5909,6 +5911,7 @@ const EXERCISE_CATALOG = [
       "stability": 2
     },
     "minimum_level": "beginner",
+    "maximum_level": "intermediate",
     "compatible_formats": [
       "emom",
       "amrap",
@@ -10197,6 +10200,7 @@ const EXERCISE_CATALOG = [
       "stability": 2
     },
     "minimum_level": "beginner",
+    "maximum_level": "intermediate",
     "compatible_formats": [
       "emom",
       "amrap",
@@ -10513,6 +10517,7 @@ const EXERCISE_CATALOG = [
       "stability": 2
     },
     "minimum_level": "beginner",
+    "maximum_level": "intermediate",
     "compatible_formats": [
       "emom",
       "amrap",
@@ -10599,6 +10604,561 @@ const EXERCISE_CATALOG = [
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
     "coaching_notes": "Corps incliné vers l'avant, bras tendus écartés ; écarter puis rapprocher les bras en contrôlant l'instabilité, légère flexion des coudes.",
+    "safety_flags": [],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "single_leg_sit_to_stand",
+    "name_fr": "Squat assis-debout sur une jambe",
+    "name_en": "Single-leg sit-to-stand",
+    "group": "lower_body",
+    "movement_pattern": "squat_unilateral_sit_to_stand",
+    "primary_muscles": [
+      "quadriceps",
+      "fessiers"
+    ],
+    "secondary_muscles": [
+      "ischio_jambiers",
+      "mollets"
+    ],
+    "equipment_requirements": [
+      "bodyweight",
+      "stable_step_or_box"
+    ],
+    "load_mode": "bodyweight",
+    "laterality": "unilateral_each_side",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          3,
+          5
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          20,
+          30
+        ]
+      },
+      "intermediate": {
+        "range": [
+          5,
+          8
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "advanced": {
+        "range": [
+          8,
+          10
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 3,
+      "technical": 3,
+      "cardio": 1,
+      "grip": 1,
+      "stability": 4
+    },
+    "minimum_level": "intermediate",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "active",
+    "feedback_axis": "reps_and_time",
+    "coaching_notes": "Assis sur un support stable, une jambe tendue devant ; se relever sur l'autre jambe sans élan, genou aligné avec le pied.",
+    "safety_flags": [
+      "appui_stable",
+      "ne_pas_laisser_le_genou_s'effondrer_vers_l'interieur"
+    ],
+    "regression_id": "split_squat",
+    "progression_id": null,
+    "source_refs": [],
+    "regression_variant_name": "Split squat (régression si trop difficile à une jambe)",
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "hamstring_walkout",
+    "name_fr": "Marche des ischio-jambiers en pont",
+    "name_en": "Hamstring walkout",
+    "group": "posterior_chain",
+    "movement_pattern": "hip_extension_floor_dynamic",
+    "primary_muscles": [
+      "ischio_jambiers",
+      "fessiers"
+    ],
+    "secondary_muscles": [
+      "lombaires"
+    ],
+    "equipment_requirements": [
+      "bodyweight"
+    ],
+    "load_mode": "bodyweight",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          6,
+          8
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "intermediate": {
+        "range": [
+          8,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      },
+      "advanced": {
+        "range": [
+          12,
+          16
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          35,
+          45
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 3,
+      "technical": 2,
+      "cardio": 1,
+      "grip": 1,
+      "stability": 2
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "active",
+    "feedback_axis": "reps",
+    "coaching_notes": "Bassin levé en pont au sol, épaules et pieds au sol ; avancer les pieds à petits pas puis reculer, sans faire tomber le bassin.",
+    "safety_flags": [
+      "stop_si_douleur_lombaire"
+    ],
+    "regression_id": "glute_bridge",
+    "progression_id": null,
+    "source_refs": [],
+    "regression_variant_name": "Glute bridge (régression si le pont ne tient pas pendant la marche)",
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "hand_release_pushup",
+    "name_fr": "Pompe avec décollage des mains",
+    "name_en": "Hand-release push-up",
+    "group": "upper_push",
+    "movement_pattern": "horizontal_push_bilateral",
+    "primary_muscles": [
+      "pectoraux",
+      "triceps"
+    ],
+    "secondary_muscles": [
+      "deltoide_anterieur",
+      "transverse"
+    ],
+    "equipment_requirements": [
+      "bodyweight"
+    ],
+    "load_mode": "bodyweight",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          4,
+          6
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          20,
+          30
+        ]
+      },
+      "intermediate": {
+        "range": [
+          6,
+          10
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "advanced": {
+        "range": [
+          10,
+          15
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 3,
+      "technical": 2,
+      "cardio": 1,
+      "grip": 1,
+      "stability": 2
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "active",
+    "feedback_axis": "reps",
+    "coaching_notes": "Descendre poitrine au sol, décoller complètement les mains une fraction de seconde avant de repousser ; supprime l'élan du rebond.",
+    "safety_flags": [],
+    "regression_id": "kneeling_hand_release_pushup",
+    "progression_id": null,
+    "source_refs": [],
+    "regression_variant_name": "Pompe sur les genoux avec décollage des mains",
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "kneeling_hand_release_pushup",
+    "name_fr": "Pompe sur les genoux avec décollage des mains",
+    "name_en": "Kneeling hand-release push-up",
+    "group": "upper_push",
+    "movement_pattern": "horizontal_push_bilateral",
+    "primary_muscles": [
+      "pectoraux",
+      "triceps"
+    ],
+    "secondary_muscles": [
+      "deltoide_anterieur"
+    ],
+    "equipment_requirements": [
+      "bodyweight"
+    ],
+    "load_mode": "bodyweight",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          5,
+          8
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          20,
+          30
+        ]
+      },
+      "intermediate": {
+        "range": [
+          8,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "advanced": {
+        "range": [
+          12,
+          16
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 2,
+      "technical": 2,
+      "cardio": 1,
+      "grip": 1,
+      "stability": 1
+    },
+    "minimum_level": "beginner",
+    "maximum_level": "intermediate",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "active",
+    "feedback_axis": "reps",
+    "coaching_notes": "Appui sur les genoux, poitrine au sol, décoller complètement les mains avant de repousser ; garde le bassin aligné, pas affaissé.",
+    "safety_flags": [],
+    "regression_id": null,
+    "progression_id": "hand_release_pushup",
+    "source_refs": [],
+    "progression_variant_name": "Pompe debout (pieds) avec décollage des mains",
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "up_down_plank",
+    "name_fr": "Planche commando (montée-descente)",
+    "name_en": "Up-down plank",
+    "group": "trunk_stability",
+    "movement_pattern": "anti_rotation_dynamic",
+    "primary_muscles": [
+      "transverse",
+      "grand_droit"
+    ],
+    "secondary_muscles": [
+      "triceps",
+      "deltoide_anterieur",
+      "obliques"
+    ],
+    "equipment_requirements": [
+      "bodyweight"
+    ],
+    "load_mode": "bodyweight",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          6,
+          8
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "intermediate": {
+        "range": [
+          8,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      },
+      "advanced": {
+        "range": [
+          12,
+          16
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          35,
+          45
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 3,
+      "technical": 3,
+      "cardio": 2,
+      "grip": 1,
+      "stability": 4
+    },
+    "minimum_level": "intermediate",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "active",
+    "feedback_axis": "reps",
+    "coaching_notes": "Alterner planche avant-bras et planche bras tendus, un bras à la fois ; bassin stable, pas de rotation ni de balancement.",
+    "safety_flags": [
+      "stop_si_douleur_epaule"
+    ],
+    "regression_id": "forearm_plank",
+    "progression_id": null,
+    "source_refs": [],
+    "regression_variant_name": "Gainage ventral sur avant-bras (régression si la rotation du bassin n'est pas contrôlée)",
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "side_plank_hip_dips",
+    "name_fr": "Planche latérale avec abaissement du bassin",
+    "name_en": "Side plank hip dips",
+    "group": "trunk_stability",
+    "movement_pattern": "anti_lateral_flexion_dynamic",
+    "primary_muscles": [
+      "obliques",
+      "carre_des_lombes"
+    ],
+    "secondary_muscles": [
+      "moyen_fessier",
+      "transverse"
+    ],
+    "equipment_requirements": [
+      "bodyweight"
+    ],
+    "load_mode": "bodyweight",
+    "laterality": "unilateral_each_side",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          6,
+          8
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          20,
+          30
+        ]
+      },
+      "intermediate": {
+        "range": [
+          8,
+          12
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "advanced": {
+        "range": [
+          12,
+          16
+        ],
+        "unit": "reps_per_side",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 3,
+      "technical": 2,
+      "cardio": 1,
+      "grip": 1,
+      "stability": 4
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "active",
+    "feedback_axis": "reps",
+    "coaching_notes": "Depuis la planche latérale, abaisser puis remonter le bassin sans le poser au sol ; mesurer chaque côté.",
+    "safety_flags": [
+      "arreter_si_douleur_epaule_ou_lombaire"
+    ],
+    "regression_id": "side_plank",
+    "progression_id": null,
+    "source_refs": [],
+    "regression_variant_name": "Gainage latéral statique (régression si l'amplitude n'est pas contrôlée)",
+    "family_role": "primary",
+    "variant_id": "standard"
+  },
+  {
+    "id": "bear_plank_shoulder_tap",
+    "name_fr": "Bear plank avec toucher d'épaule",
+    "name_en": "Bear plank shoulder tap",
+    "group": "trunk_stability",
+    "movement_pattern": "anti_rotation_dynamic",
+    "primary_muscles": [
+      "transverse",
+      "obliques"
+    ],
+    "secondary_muscles": [
+      "deltoide_anterieur",
+      "quadriceps"
+    ],
+    "equipment_requirements": [
+      "bodyweight"
+    ],
+    "load_mode": "bodyweight",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          8,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          20,
+          30
+        ]
+      },
+      "intermediate": {
+        "range": [
+          12,
+          18
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "advanced": {
+        "range": [
+          18,
+          24
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 2,
+      "technical": 3,
+      "cardio": 2,
+      "grip": 1,
+      "stability": 4
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": true,
+    "catalog_status": "active",
+    "feedback_axis": "reps",
+    "coaching_notes": "En position bear plank (genoux décollés du sol), toucher l'épaule opposée avec la main sans faire basculer le bassin.",
     "safety_flags": [],
     "regression_id": null,
     "progression_id": null,

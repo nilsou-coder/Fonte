@@ -323,12 +323,17 @@ function isCountUnit(unit) { return !TIME_UNITS.has(unit); }
 var DIFF_KEYS = ["muscular", "technical", "cardio", "grip", "stability"];
 var DIFF_LABELS = { muscular: "Musculaire", technical: "Technique", cardio: "Cardio", grip: "Préhension (grip)", stability: "Stabilité" };
 var LOAD_BIAS_LABELS = { "": "Aucun biais (neutre)", underload: "Favoriser quand la charge est légère pour le niveau", overload: "Favoriser quand la charge est lourde pour le niveau" };
-var FORMATS = ["emom", "amrap", "interval", "complex"];
-var FORMAT_LABELS = { emom: "EMOM", amrap: "AMRAP", interval: "Intervalle 40/20", complex: "Complexe" };
+/* Format EMOM supprimé (demande explicite) : retiré de FORMATS/FORMAT_LABELS/
+   FORMAT_POOL_BASIS, et des deux branches fmt==="emom" qui existaient plus
+   bas (plages de répétitions spécifiques, et sélection du pool). Le champ
+   "compatible_formats" du catalogue peut encore lister "emom" sur certains
+   exercices (vestige sans effet, inoffensif) : plus aucun code ne le lit. */
+var FORMATS = ["amrap", "interval", "complex"];
+var FORMAT_LABELS = { amrap: "AMRAP", interval: "Intervalle 40/20", complex: "Complexe" };
 /* "complex" réutilise le même pool que l'AMRAP (compatible_formats) : c'est
    une structure de séance différente (tours fixes + récupération entre les
    tours), pas un nouveau filtre d'exercices côté catalogue. */
-var FORMAT_POOL_BASIS = { emom: "emom", amrap: "amrap", interval: "interval", complex: "amrap" };
+var FORMAT_POOL_BASIS = { amrap: "amrap", interval: "interval", complex: "amrap" };
 
 /* ============================================================
    ENGINE — port fidèle de workout_engine.py (V1.7)
@@ -378,14 +383,37 @@ function isSuperseded(ex, catalogById, levelRank, p) {
   return nextReq <= levelRank;
 }
 
+/* Choix d'implément (demande explicite : "ajoute la possibilité de choisir
+   entre le kettlebell et l'haltère") : tout le reste du moteur continue de
+   raisonner en kettlebellWeightKg/kettlebellCount (aucun renommage, pour ne
+   pas toucher aux dizaines de fonctions qui s'appuient sur ces noms) — seul
+   le MOT affiché change selon p.equipmentType ("kettlebell", par défaut, ou
+   "dumbbell"). adjustEquipmentWording() porte ce remplacement partout où un
+   texte destiné à l'utilisateur mentionne "kettlebell(s)" au pluriel ou au
+   singulier (nom affiché, chip d'équipement) sans toucher au catalogue
+   source ni aux coaching_notes (hors scope, volume de texte trop important
+   pour rester sûr). */
+function equipmentWord(count, equipmentType) {
+  if (equipmentType === "dumbbell") return count >= 2 ? "haltères" : "haltère";
+  return count >= 2 ? "kettlebells" : "kettlebell";
+}
+function adjustEquipmentWording(text, equipmentType) {
+  if (!text || equipmentType !== "dumbbell") return text;
+  return text.replace(/kettlebells/gi, "haltères").replace(/kettlebell/gi, "haltère");
+}
+
 /* Équipement requis pour un exercice du catalogue, affiché tel quel (hors
    séance en cours, ex. dans la bibliothèque de mouvements) : ne dépend pas
-   du profil, seulement de ce que l'exercice peut exiger dans l'absolu. */
-function equipmentLabelFromCatalog(ex) {
+   du PROFIL ACTIF pour le compte (1/2/optionnel), seulement de ce que
+   l'exercice peut exiger dans l'absolu — mais le MOT utilisé (kettlebell vs
+   haltère) suit tout de même equipmentType quand il est fourni, pour rester
+   cohérent avec le reste de l'interface. equipmentType omis : comportement
+   identique à avant ce correctif. */
+function equipmentLabelFromCatalog(ex, equipmentType) {
   var req = ex.equipment_requirements || [];
-  if (req.indexOf("kettlebell:2") !== -1) return "2 kettlebells";
-  if (req.indexOf("kettlebell:1") !== -1) return "1 kettlebell";
-  if (req.indexOf("kettlebell:1_optional") !== -1) return "1 kettlebell (optionnel)";
+  if (req.indexOf("kettlebell:2") !== -1) return "2 " + equipmentWord(2, equipmentType);
+  if (req.indexOf("kettlebell:1") !== -1) return "1 " + equipmentWord(1, equipmentType);
+  if (req.indexOf("kettlebell:1_optional") !== -1) return "1 " + equipmentWord(1, equipmentType) + " (optionnel)";
   if (req.indexOf("trx") !== -1) return "Sangle TRX";
   return "Poids du corps";
 }
@@ -393,22 +421,52 @@ function equipmentLabelFromCatalog(ex) {
 /* Équipement réellement utilisé pour UN exercice d'une séance déjà générée :
    se base sur load_signature (calculé au moment de la génération à partir du
    profil réel), plus fidèle qu'une relecture du catalogue seul. */
-function equipmentLabelFromSig(sig) {
+function equipmentLabelFromSig(sig, equipmentType) {
   if (!sig || sig.load_type !== "kettlebell") return "Poids du corps";
-  return sig.load_count >= 2 ? "2 kettlebells" : "1 kettlebell";
+  return sig.load_count >= 2 ? "2 " + equipmentWord(2, equipmentType) : "1 " + equipmentWord(1, equipmentType);
 }
+
+/* Exercices au poids du corps (équipement optionnel "kettlebell:1_optional")
+   disponibles au débutant mais jugés insuffisamment stimulants au poids du
+   corps pour un profil de FORCE avancé : la kettlebell cesse d'y être
+   facultative et devient obligatoire dès que le profil en possède au moins
+   une (demande explicite). Sans kettlebell dans le profil, impossible de
+   forcer une charge qui n'existe pas : l'exercice retombe simplement au
+   poids du corps, comme avant (jamais d'exclusion pure sur ce seul critère
+   ici — voir isMandatoryKbAtAdvanced() pour l'ajustement de volume associé,
+   qui lui ne s'applique que quand la charge est réellement engagée). */
+var MANDATORY_KB_AT_ADVANCED_IDS = ["lateral_lunge", "step_up", "forward_lunge", "cossack_squat", "hip_thrust"];
 
 /* La kettlebell d'un exercice est-elle réellement utilisée pour CE profil ?
    Partagé entre loadSignature() et le plafond de sécurité charge/niveau
    ci-dessous : "kettlebell:1_optional" n'engage une charge que si le profil
    a activé loadOptionalWithKettlebell (sinon l'exercice reste au poids du
-   corps, quel que soit kettlebellWeightKg). */
-function usesKettlebellLoad(ex, p) {
+   corps, quel que soit kettlebellWeightKg) — SAUF pour la courte liste
+   MANDATORY_KB_AT_ADVANCED_IDS au niveau de FORCE avancé, où elle devient
+   obligatoire indépendamment de ce réglage (voir commentaire ci-dessus).
+   "level" (3e paramètre, optionnel) est le niveau de FORCE (strengthLevel) ;
+   omis, le comportement est strictement identique à avant ce correctif. */
+function usesKettlebellLoad(ex, p, level) {
   var req = ex.equipment_requirements || [];
   var needsTwo = req.indexOf("kettlebell:2") !== -1;
   var needsOne = req.indexOf("kettlebell:1") !== -1;
-  var optionalKb = req.indexOf("kettlebell:1_optional") !== -1 && p.loadOptionalWithKettlebell;
+  var hasOptionalTag = req.indexOf("kettlebell:1_optional") !== -1;
+  var forcedAtAdvanced = hasOptionalTag && level === "advanced" && (p.kettlebellCount || 0) >= 1 && MANDATORY_KB_AT_ADVANCED_IDS.indexOf(ex.id) !== -1;
+  var optionalKb = hasOptionalTag && (p.loadOptionalWithKettlebell || forcedAtAdvanced);
   return needsTwo || needsOne || optionalKb;
+}
+
+/* La kettlebell a-t-elle réellement été rendue obligatoire pour CET
+   exercice/profil (pas juste optionnelle) ? Sert uniquement à décider la
+   réduction de volume ci-dessous (generateWorkout) : ne doit jamais se
+   déclencher si le profil a lui-même activé loadOptionalWithKettlebell de
+   son propre chef (ce n'est alors pas une charge "imposée", et le volume
+   suit la logique existante de kettlebellLoadRepFactor, inchangée). */
+function isMandatoryKbAtAdvanced(ex, p, level) {
+  if (p.loadOptionalWithKettlebell) return false;
+  var req = ex.equipment_requirements || [];
+  if (req.indexOf("kettlebell:1_optional") === -1) return false;
+  return level === "advanced" && (p.kettlebellCount || 0) >= 1 && MANDATORY_KB_AT_ADVANCED_IDS.indexOf(ex.id) !== -1;
 }
 
 /* Classe un exercice en catégorie de sécurité charge/niveau à partir de
@@ -519,6 +577,19 @@ var LOAD_SAFETY_CEILING_KG = {
    l'instant (choix de matériel détaillé = future mise à jour), ils gardent
    simplement ces valeurs par défaut fidèles à l'original plutôt que d'être
    supprimés.  */
+/* Mouvements kettlebell irréalisables (ou non pertinents) à l'haltère —
+   essentiellement la famille balistique (swing/clean/snatch), où c'est la
+   forme spécifique de la kettlebell (poignée excentrée, bascule libre) qui
+   permet le mouvement, ainsi que bottoms_up_press (exige le corps de la
+   kettlebell retourné, impossible à reproduire avec un haltère) — demande
+   explicite, liste verrouillée après clarification. Les autres mouvements
+   nommés "kettlebell" (soulevés de terre, presses, rowings...) restent
+   disponibles à l'haltère : seule la FORME du mouvement en dépend, pas le
+   nom affiché (voir adjustEquipmentWording). turkish_get_up, kettlebell_halo
+   et kb_high_pull restent explicitement disponibles à l'haltère (demande
+   explicite), donc volontairement absents de cette liste. */
+var DUMBBELL_INCOMPATIBLE_IDS = ["two_hand_kb_swing", "single_arm_kb_swing", "kb_clean", "kb_snatch", "american_swing", "bottoms_up_press"];
+
 function requirementsMet(ex, p) {
   // Blocage manuel par profil (demande explicite : "donne la possibilité de
   // bloquer d'un profil certains exercices") : distinct du masquage global
@@ -528,6 +599,10 @@ function requirementsMet(ex, p) {
   // profil précis (stocké directement sur le profil, voir
   // handleToggleBlockExercise/defaultProfile).
   if (p.blockedExerciseIds && p.blockedExerciseIds[ex.id]) return false;
+  // Choix d'implément haltère (demande explicite) : la famille balistique
+  // kettlebell-only disparaît du pool, tout le reste du catalogue kettlebell
+  // reste proposé normalement (juste réétiqueté à l'affichage).
+  if (p.equipmentType === "dumbbell" && DUMBBELL_INCOMPATIBLE_IDS.indexOf(ex.id) !== -1) return false;
   var req = ex.equipment_requirements || [];
   for (var i = 0; i < req.length; i++) {
     var r = req[i];
@@ -572,6 +647,17 @@ function requirementsMet(ex, p) {
   var reqRank = LEVELS.hasOwnProperty(required) ? LEVELS[required] : 99;
   if (lvlRank < reqRank) return false;
 
+  /* Plafond de niveau (maximum_level, demande explicite) : certains
+     exercices sont jugés trop faciles/peu stimulants pour un niveau
+     technique avancé (ex. variantes d'isolation/gainage très accessibles,
+     surclassées par des équivalents plus exigeants déjà débloqués à ce
+     niveau) et doivent disparaître du pool une fois ce niveau dépassé —
+     symétrique de minimum_level, suit donc le même niveau TECHNIQUE.
+     Absent du champ (cas normal, grande majorité du catalogue) : aucune
+     restriction, comportement inchangé. */
+  var maxAllowed = ex.maximum_level;
+  if (maxAllowed && LEVELS.hasOwnProperty(maxAllowed) && lvlRank > LEVELS[maxAllowed]) return false;
+
   /* Sécurité charge/niveau : anomalie signalée ("Développé militaire
      kettlebell à un bras" avec un ktb de 26kg en intermédiaire — irréaliste,
      car l'ancienne règle ne bloquait JAMAIS au-delà du débutant, quelle que
@@ -590,7 +676,7 @@ function requirementsMet(ex, p) {
   // même logique de blocage dur, juste une référence de charge différente
   // selon le profil actif et la zone du corps sollicitée. Suit le niveau
   // de FORCE (strengthLevel), pas le niveau technique.
-  if (safetyCeilings && usesKettlebellLoad(ex, p) && p.kettlebellWeightKg >= safetyCeilings[strengthLevel] * sexStrengthFactor(p.sex, ex.group)) return false;
+  if (safetyCeilings && usesKettlebellLoad(ex, p, strengthLevel) && p.kettlebellWeightKg >= safetyCeilings[strengthLevel] * sexStrengthFactor(p.sex, ex.group)) return false;
   if ((p.exerciseRestrictions || []).indexOf(ex.id) !== -1) return false;
   return true;
 }
@@ -609,7 +695,7 @@ function requirementsMet(ex, p) {
 function loadSignature(ex, p, level) {
   var req = ex.equipment_requirements || [];
   var needsTwo = req.indexOf("kettlebell:2") !== -1;
-  var usesKb = usesKettlebellLoad(ex, p);
+  var usesKb = usesKettlebellLoad(ex, p, level);
   var count;
   if (needsTwo) {
     count = 2;
@@ -818,15 +904,6 @@ function basePrescription(ex, level, fmt, volumeFactor) {
       var sideCapInterval = lv === "advanced" ? 18 : (lv === "intermediate" ? 16 : 12);
       hi = Math.min(hi, sideCapInterval); lo = Math.min(lo, hi);
     }
-  } else if (fmt === "emom") {
-    thi = Math.min(thi, 50);
-    if (unit === "seconds") {
-      var secCapEmom = lv === "advanced" ? 50 : (lv === "intermediate" ? 45 : 30);
-      hi = Math.min(hi, secCapEmom); lo = Math.min(lo, hi);
-    } else if (unit === "seconds_per_side") {
-      var sideCapEmom = lv === "advanced" ? 27 : (lv === "intermediate" ? 24 : 18);
-      hi = Math.min(hi, sideCapEmom); lo = Math.min(lo, hi);
-    }
   } else if (fmt === "complex") {
     /* Récupération entre les tours (contrairement à l'AMRAP en continu) :
        on reste proche du volume de base du catalogue plutôt que de le
@@ -984,7 +1061,7 @@ function requirementsEligiblePool(profile, catalog) {
   return byFormat;
 }
 
-function generateWorkout(profile, catalog, completedHistory, calMap, recentSessionsForVariety) {
+function generateWorkout(profile, catalog, completedHistory, calMap, recentSessionsForVariety, forcedFormat) {
   var p = profile;
   /* Scission demandée explicitement ("différencie niveau de force et
      niveau technique... supprime adaptatif, les adaptations seront liées
@@ -1060,7 +1137,20 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     }
     throw new EngineError("Aucune combinaison de 5 exercices n'est disponible avec ce profil et les blocages de sécurité en cours (douleur signalée sur un exercice) : une réévaluation manuelle hors application est nécessaire avant de pouvoir régénérer une séance avec ce profil.");
   }
-  var chosenFormat = availableFormats[Math.floor(Math.random() * availableFormats.length)];
+  // Format imposé explicitement avant génération (demande explicite,
+  // sélecteur "Aléatoire/AMRAP/Intervalle/Complexe") : si fourni et non
+  // "random", on restreint le choix à CE format -- sans retomber
+  // silencieusement sur un autre si celui demandé n'est pas disponible pour
+  // ce profil, pour que l'utilisateur sache clairement pourquoi (plutôt
+  // qu'une séance dans un format différent de celui qu'il a choisi).
+  var formatsToChooseFrom = availableFormats;
+  if (forcedFormat && forcedFormat !== "random") {
+    formatsToChooseFrom = availableFormats.filter(function (f) { return f.fmt === forcedFormat; });
+    if (formatsToChooseFrom.length === 0) {
+      throw new EngineError("Le format \"" + (FORMAT_LABELS[forcedFormat] || forcedFormat) + "\" n'est pas disponible avec ce profil et son équipement actuel. Choisis un autre format, ou \"Aléatoire\".");
+    }
+  }
+  var chosenFormat = formatsToChooseFrom[Math.floor(Math.random() * formatsToChooseFrom.length)];
   var fmt = chosenFormat.fmt, pools = chosenFormat.pools;
 
   /* Cibles relevées pour l'intermédiaire/avancé (2.7/3.2 -> 3.0/3.8) : combiné
@@ -1237,7 +1327,14 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     // traction) : voir suspendedBodyweightRepFactor, neutre (1.0) pour tout
     // exercice qui n'en est pas un.
     var suspendedFactor = suspendedBodyweightRepFactor(ex, p.sex);
-    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor);
+    // Kettlebell rendue obligatoire au niveau avancé (voir
+    // isMandatoryKbAtAdvanced/MANDATORY_KB_AT_ADVANCED_IDS) : ~20% de
+    // répétitions en moins par rapport à la prescription poids du corps
+    // (demande explicite : "si il est léger et du coup avec moins de rep"),
+    // en plus de (pas à la place de) l'ajustement charge/ratio habituel de
+    // kettlebellLoadRepFactor ci-dessus.
+    var mandatoryKbFactor = isMandatoryKbAtAdvanced(ex, p, effectiveStrengthLevel) ? 0.80 : 1.0;
+    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor);
     var variant = ex.variant_id || "standard";
     var key = calKey(ex.id, variant, sig);
     var cal = calMap[key];
@@ -1280,6 +1377,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     // decideKettlebellLoadCount a basculé la charge, pour ne pas afficher un
     // nom "à deux mains"/"goblet" (1 kettlebell) avec un badge "2 kettlebells".
     var displayName = (sig.load_count >= 2 && ex.two_kb_capable && ex.two_kb_name_fr) ? ex.two_kb_name_fr : ex.name_fr;
+    displayName = adjustEquipmentWording(displayName, p.equipmentType);
     return {
       exercise_id: ex.id, name: displayName, group: ex.group, movement_pattern: ex.movement_pattern,
       primary_muscles: ex.primary_muscles || [], secondary_muscles: ex.secondary_muscles || [],
@@ -1296,10 +1394,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   exercises = sequenceExercises(exercises);
 
   var timing;
-  if (fmt === "emom") {
-    timing = { total_seconds: 1200, slot_seconds: 60, rounds: 4,
-      work_rule: "Toutes les 60 secondes, enchaîne sur l'exercice suivant parmi les 5 : fais la quantité prescrite puis récupère jusqu'à la minute suivante. 4 tours complets (20 minutes)." };
-  } else if (fmt === "interval") {
+  if (fmt === "interval") {
     timing = { total_seconds: 1200, slot_seconds: 60, work_window_seconds: 40, transition_seconds: 20, rounds: 4,
       work_rule: "40 secondes d'effort, 20 secondes de récupération, un exercice différent à chaque minute parmi les 5. 4 tours complets (20 minutes)." };
   } else if (fmt === "complex") {
@@ -1483,6 +1578,14 @@ function recalibrate(event, oldCal) {
 function defaultProfile(overrides) {
   var p = {
     name: "Profil 1", sex: "non_precise",
+    // Choix d'implément (demande explicite) : "kettlebell" (par défaut,
+    // comportement historique inchangé) ou "dumbbell" (haltère) — mutuel­
+    // lement exclusifs. Les champs kettlebellWeightKg/kettlebellCount
+    // restent utilisés tels quels pour l'un ou l'autre (voir
+    // equipmentWord/adjustEquipmentWording pour l'affichage, et
+    // DUMBBELL_INCOMPATIBLE_IDS pour les mouvements irréalisables à
+    // l'haltère, exclus quand ce choix est actif).
+    equipmentType: "kettlebell",
     kettlebellWeightKg: 16, kettlebellCount: 1, pullUpBarAvailable: false,
     // Sangle de suspension (TRX) : matériel indépendant de la kettlebell/
     // barre de traction, ajoute des exercices de tirage/poussé/jambes/tronc
@@ -1540,7 +1643,12 @@ var STATE = {
   historyDeleteConfirmId: null,
   calMap: {}, currentSession: null, history: [], soundOn: true,
   timer: null, loading: true, libFilter: { query: "", level: "all", group: "all" },
-  libEditing: {}
+  libEditing: {},
+  // formatChoice : format demandé explicitement avant de générer ("random"
+  // = comportement historique, tirage au hasard parmi les formats
+  // disponibles pour ce profil). Pas persisté en base : c'est un choix pour
+  // la PROCHAINE génération, pas un réglage durable du profil.
+  formatChoice: "random"
 };
 
 /* Fusionne une surcharge utilisateur par-dessus l'exercice du catalogue de
@@ -2121,7 +2229,7 @@ async function handleGenerate() {
     // (computeHistoryPenalty ; l'ancienne pénalité de fatigue liée à
     // l'objectif hebdomadaire a été retirée, voir ligne ~916).
     var recentGenerated = await dbGetAllSessionsRecent(5);
-    var session = generateWorkout(STATE.profile, STATE.catalog, completed7d, STATE.calMap, recentGenerated);
+    var session = generateWorkout(STATE.profile, STATE.catalog, completed7d, STATE.calMap, recentGenerated, STATE.formatChoice);
     await dbSaveSession(session);
     STATE.currentSession = session;
     render();
@@ -2146,6 +2254,7 @@ async function handleSaveProfile(formData) {
   var p = Object.assign({}, base, {
     name: (formData.name || "").trim() || base.name || "Profil",
     sex: formData.sex,
+    equipmentType: formData.equipmentType || "kettlebell",
     kettlebellWeightKg: formData.kettlebellWeightKg,
     kettlebellCount: formData.kettlebellCount,
     pullUpBarAvailable: formData.pullUpBarAvailable,
@@ -2307,6 +2416,13 @@ function renderSeance() {
     html += '<div class="card empty-state">' +
       '<div class="es-icon">🏋️</div>' +
       '<div style="margin-bottom:14px;">Aucune séance en cours. Génère ta séance du jour (20 minutes, 5 exercices).</div>' +
+      '<label class="field" style="text-align:left;"><span class="label-text">Format</span>' +
+      '<select id="fmtChoiceSelect">' +
+      '<option value="random"' + (STATE.formatChoice === "random" ? " selected" : "") + '>Aléatoire</option>' +
+      FORMATS.map(function (f) {
+        return '<option value="' + f + '"' + (STATE.formatChoice === f ? " selected" : "") + '>' + FORMAT_LABELS[f] + '</option>';
+      }).join("") +
+      '</select></label>' +
       '<button class="btn primary" id="genBtn" type="button">Générer ma séance</button>' +
       '</div>';
     return html;
@@ -2352,9 +2468,7 @@ function renderSeance() {
    répétitions à atteindre, l'exercice change simplement à chaque minute —
    afficher un chiffre de répétitions ici est trompeur (demande utilisateur :
    "pas besoin d'indiquer le nombre de répétition vu qu'il s'agit d'un temps
-   de travail fixe avec changement à chaque intervalle"). L'EMOM reste
-   inchangé : là, on fait VRAIMENT la quantité prescrite puis on récupère
-   jusqu'à la minute suivante, donc le chiffre a un sens. Fonction pure
+   de travail fixe avec changement à chaque intervalle"). Fonction pure
    (aucune dépendance au DOM) pour rester testable hors navigateur. */
 function exerciseQtyLabel(ex) {
   if (ex.format === "interval") return "40 s d'effort";
@@ -2363,17 +2477,17 @@ function exerciseQtyLabel(ex) {
   return qty != null ? (qty + " " + unit) : ((ex.prescribed_work_seconds || "") + " s");
 }
 
-/* Format "complex" : le repos entre deux tours est désormais le temps de
+/* Format "complex" : le repos entre deux tours est la MOITIÉ du temps de
    travail RÉELLEMENT mesuré pour le tour qui vient de se terminer (demande
-   utilisateur : "Pour les complexe met repos = temps de travail total du
-   complexe") — plus aucune durée fixe. workElapsed est accumulé seconde par
-   seconde pendant la phase "work" par tickTimer(). Fonction pure (aucune
-   dépendance au DOM) pour rester testable hors navigateur : le minimum de
-   1s évite une division par zéro dans la barre de progression du repos si
-   le tour a été bouclé en moins d'une seconde (ex. navigation manuelle
-   très rapide). */
+   utilisateur explicite : repos = moitié du temps de travail, contre le
+   temps de travail complet auparavant). workElapsed est accumulé seconde
+   par seconde pendant la phase "work" par tickTimer(). Fonction pure
+   (aucune dépendance au DOM) pour rester testable hors navigateur : le
+   minimum de 1s évite une division par zéro dans la barre de progression
+   du repos si le tour a été bouclé en moins de deux secondes (ex.
+   navigation manuelle très rapide). */
 function complexRestSecondsForCompletedRound(workElapsed) {
-  return workElapsed || 1;
+  return Math.max(1, Math.round((workElapsed || 1) / 2));
 }
 
 function renderExerciseItem(ex, num, current) {
@@ -2385,7 +2499,7 @@ function renderExerciseItem(ex, num, current) {
     '<span class="ex-qty tabular">' + esc(qtyLabel) + (!isFixedTimeInterval && ex.prescribed_work_seconds ? " · ~" + ex.prescribed_work_seconds + "s" : "") + '</span>' +
     '</div>';
   if (ex.coaching_notes) html += '<div class="ex-notes">' + esc(ex.coaching_notes) + '</div>';
-  html += '<div class="ex-flags"><span class="chip neutral">' + esc(equipmentLabelFromSig(ex.load_signature)) + '</span></div>';
+  html += '<div class="ex-flags"><span class="chip neutral">' + esc(equipmentLabelFromSig(ex.load_signature, STATE.profile && STATE.profile.equipmentType)) + '</span></div>';
   if (ex.safety_flags && ex.safety_flags.length) {
     html += '<div class="ex-flags">' + ex.safety_flags.map(function (f) { return '<span class="chip warn">' + esc(f) + '</span>'; }).join(" ") + '</div>';
   }
@@ -2396,6 +2510,9 @@ function renderExerciseItem(ex, num, current) {
 
 function attachSeanceEvents() {
   var gen = $("#genBtn"); if (gen) gen.addEventListener("click", handleGenerate);
+  var fmtSel = $("#fmtChoiceSelect"); if (fmtSel) fmtSel.addEventListener("change", function () {
+    STATE.formatChoice = fmtSel.value;
+  });
   var newS = $("#newSessionBtn"); if (newS) newS.addEventListener("click", function () {
     STATE.currentSession = null; STATE.timer = null; render();
   });
@@ -2899,7 +3016,7 @@ function attachTimerEvents() {
   var endConfirm = $("#endSessionConfirmBtn"); if (endConfirm) endConfirm.addEventListener("click", function () {
     finishTimer();
   });
-  // EMOM/interval uniquement : décompte automatique par exercice (voir
+  // Format "interval" uniquement : décompte automatique par exercice (voir
   // tickTimer), ces deux boutons ne sont qu'un ajustement manuel optionnel
   // en cours d'effort — pas une validation obligatoire, donc non concernés
   // par la demande "plus besoin de valider chaque exercice".
@@ -3174,13 +3291,13 @@ function renderLibItem(ex, catalogById) {
   var isOverridden = !!STATE.exerciseOverrides[ex.id];
   var isCustom = !!ex.custom;
   var html = '<div class="lib-item">' +
-    '<div class="li-head"><span class="li-name">' + esc(ex.name_fr) +
+    '<div class="li-head"><span class="li-name">' + esc(adjustEquipmentWording(ex.name_fr, STATE.profile && STATE.profile.equipmentType)) +
     (isOverridden ? ' <span class="chip neutral" title="Paramètres personnalisés">✎ modifié</span>' : '') +
     (isCustom ? ' <span class="chip neutral" title="Ajouté manuellement">+ personnalisé</span>' : '') + '</span>' +
     '<span class="chip neutral">' + esc(LEVEL_LABELS[ex.minimum_level] || ex.minimum_level) + '</span></div>' +
     '<div class="li-sub">' + esc(GROUP_LABELS[ex.group] || ex.group) + ' · difficulté moyenne ' + avg.toFixed(1) + '/5' + (ex.eligible_as_primary_family_exercise ? "" : " · exercice complémentaire") + '</div>';
   if (ex.coaching_notes) html += '<div class="li-notes">' + esc(ex.coaching_notes) + '</div>';
-  html += '<div class="li-flags"><span class="chip neutral">' + esc(equipmentLabelFromCatalog(ex)) + '</span>' +
+  html += '<div class="li-flags"><span class="chip neutral">' + esc(equipmentLabelFromCatalog(ex, STATE.profile && STATE.profile.equipmentType)) + '</span>' +
     (ex.safety_flags || []).map(function (f) { return '<span class="chip warn">' + esc(f) + '</span>'; }).join("") + '</div>';
   if (chain) html += '<div class="li-chain">' + chain + '</div>';
   var isBlockedForProfile = !!(STATE.profile && STATE.profile.blockedExerciseIds && STATE.profile.blockedExerciseIds[ex.id]);
@@ -3902,16 +4019,21 @@ function renderProfil() {
   var html = renderProfileSwitcher();
   html += '<div class="card">' +
     '<h2>' + (creatingNew ? "Nouveau profil" : "Profil de " + esc(p.name || "")) + '</h2>' +
-    '<div class="sub">Ces réglages déterminent les exercices disponibles et les charges utilisées. Le choix du matériel (haltères, TRX, anneaux…) arrivera dans une future mise à jour.</div>' +
+    '<div class="sub">Ces réglages déterminent les exercices disponibles et les charges utilisées. Le choix d\'anneaux arrivera dans une future mise à jour.</div>' +
     '<label class="field"><span class="label-text">Prénom (pour distinguer les profils)</span>' +
     '<input type="text" id="f_name" maxlength="40" value="' + esc(p.name || "") + '" placeholder="ex. Nils"></label>' +
     '<label class="field"><span class="label-text">Sexe (affine la référence charge/niveau)</span>' +
     '<select id="f_sex">' + [["non_precise", "Non précisé"], ["homme", "Homme"], ["femme", "Femme"]].map(function (o) {
       return '<option value="' + o[0] + '"' + (p.sex === o[0] ? " selected" : "") + '>' + o[1] + '</option>';
     }).join("") + '</select></label>' +
-    '<label class="field"><span class="label-text">Poids de la kettlebell (kg)</span>' +
+    '<label class="field"><span class="label-text">Implément utilisé</span>' +
+    '<select id="f_equip_type">' + [["kettlebell", "Kettlebell"], ["dumbbell", "Haltère"]].map(function (o) {
+      return '<option value="' + o[0] + '"' + ((p.equipmentType || "kettlebell") === o[0] ? " selected" : "") + '>' + o[1] + '</option>';
+    }).join("") + '</select></label>' +
+    '<div class="sub" style="margin-top:-6px;">Avec l\'haltère, les mouvements balistiques propres à la kettlebell (swing, clean, snatch…) sont retirés des séances générées.</div>' +
+    '<label class="field"><span class="label-text"><span id="f_weight_label">' + (equipmentWord(1, p.equipmentType).charAt(0).toUpperCase() + equipmentWord(1, p.equipmentType).slice(1)) + ' — poids (kg)</span></span>' +
     '<input type="number" id="f_weight" min="4" max="48" step="1" value="' + p.kettlebellWeightKg + '"></label>' +
-    '<label class="field"><span class="label-text">Nombre de kettlebells</span>' +
+    '<label class="field"><span class="label-text">Nombre d\'implément(s) (<span id="f_count_label">' + equipmentWord(2, p.equipmentType) + '</span>)</span>' +
     '<select id="f_count"><option value="0"' + (p.kettlebellCount === 0 ? " selected" : "") + '>0</option><option value="1"' + (p.kettlebellCount === 1 ? " selected" : "") + '>1</option><option value="2"' + (p.kettlebellCount === 2 ? " selected" : "") + '>2</option></select></label>' +
     '<div class="toggle-row"><span>Barre de traction disponible</span><label class="switch"><input type="checkbox" id="f_pullup"' + (p.pullUpBarAvailable ? " checked" : "") + '><span class="track"></span></label></div>' +
     /* Nouvelle question (demande explicite : "ajoute le matériel dans le
@@ -3970,9 +4092,28 @@ function updateNoPullOptionsWarning() {
   var count = parseInt($("#f_count").value, 10);
   var pullup = $("#f_pullup").checked;
   var trx = $("#f_trx") ? $("#f_trx").checked : false;
+  var equipLabel = equipmentWord(1, $("#f_equip_type") ? $("#f_equip_type").value : "kettlebell");
   warnEl.innerHTML = (count < 1 && !pullup && !trx)
-    ? '<div class="banner danger">Sans kettlebell, sans barre de traction et sans sangle TRX, aucun exercice de tirage haut du corps n\'est disponible dans le catalogue actuel : tu ne pourras pas générer de séance avec ce réglage.</div>'
+    ? '<div class="banner danger">Sans ' + equipLabel + ', sans barre de traction et sans sangle TRX, aucun exercice de tirage haut du corps n\'est disponible dans le catalogue actuel : tu ne pourras pas générer de séance avec ce réglage.</div>'
     : "";
+}
+
+/* Met à jour les libellés "Poids de la kettlebell/haltère" et "Nombre de
+   kettlebells/haltères" sans re-rendre tout le formulaire (évite de perdre
+   la saisie en cours sur les autres champs) quand l'implément choisi
+   change (demande explicite : choix kettlebell/haltère). */
+function updateEquipTypeLabels() {
+  var sel = $("#f_equip_type");
+  if (!sel) return;
+  var type = sel.value;
+  var weightLabel = $("#f_weight_label");
+  if (weightLabel) {
+    var w = equipmentWord(1, type);
+    weightLabel.textContent = w.charAt(0).toUpperCase() + w.slice(1) + " — poids (kg)";
+  }
+  var countLabel = $("#f_count_label");
+  if (countLabel) countLabel.textContent = equipmentWord(2, type);
+  updateNoPullOptionsWarning();
 }
 
 function attachProfilEvents() {
@@ -3980,6 +4121,7 @@ function attachProfilEvents() {
   var countEl = $("#f_count"); if (countEl) countEl.addEventListener("change", updateNoPullOptionsWarning);
   var pullEl = $("#f_pullup"); if (pullEl) pullEl.addEventListener("change", updateNoPullOptionsWarning);
   var trxEl = $("#f_trx"); if (trxEl) trxEl.addEventListener("change", updateNoPullOptionsWarning);
+  var equipTypeEl = $("#f_equip_type"); if (equipTypeEl) equipTypeEl.addEventListener("change", updateEquipTypeLabels);
   updateNoPullOptionsWarning();
 
   var switchRow = $("#profileSwitchRow");
@@ -4017,6 +4159,7 @@ function attachProfilEvents() {
     var formData = {
       name: $("#f_name").value,
       sex: $("#f_sex").value,
+      equipmentType: $("#f_equip_type") ? $("#f_equip_type").value : "kettlebell",
       kettlebellWeightKg: parseFloat($("#f_weight").value) || 16,
       kettlebellCount: parseInt($("#f_count").value, 10),
       pullUpBarAvailable: $("#f_pullup").checked,
