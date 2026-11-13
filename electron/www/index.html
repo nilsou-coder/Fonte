@@ -2312,6 +2312,15 @@ async function handleDeleteProfile(profileId) {
 
 async function handleSubmitFeedback(session, answers) {
   var results = [];
+  // Persisté sur la séance elle-même (demande explicite : "consulter la
+  // séance réalisée en détail avec les scores") — avant cet ajout, ces
+  // réponses ne servaient qu'à calculer la calibration (dbSaveCalibration)
+  // puis étaient perdues : impossible de les revoir plus tard depuis
+  // l'Historique. Tableau parallèle à session.exercises (même index),
+  // plutôt qu'une fusion dans chaque exercice, pour ne rien changer à la
+  // forme de session.exercises ailleurs dans le code (export image,
+  // génération, etc.).
+  var feedbackResults = [];
   for (var i = 0; i < session.exercises.length; i++) {
     var ex = session.exercises[i];
     var a = answers[i];
@@ -2334,10 +2343,18 @@ async function handleSubmitFeedback(session, answers) {
     await dbSaveCalibration(key, result.calibration);
     STATE.calMap[key] = result.calibration;
     results.push({ name: ex.name, action: result.action, reason: result.reason });
+    feedbackResults.push({
+      exercise_id: ex.exercise_id, variant_id: ex.variant_id, name: ex.name,
+      perceived_difficulty: a.perceived_difficulty, technique_quality: a.technique_quality,
+      completion: a.completion, pain_flag: !!a.pain_flag,
+      action: result.action, reason: result.reason
+    });
   }
-  await dbUpdateSession(session.session_id, { status: "completed", completed_at: new Date().toISOString() });
+  var completedAt = new Date().toISOString();
+  await dbUpdateSession(session.session_id, { status: "completed", completed_at: completedAt, feedback_results: feedbackResults });
   session.status = "completed";
-  session.completed_at = new Date().toISOString();
+  session.completed_at = completedAt;
+  session.feedback_results = feedbackResults;
   // Bug signalé ("l'historique oublie des séances") : cette fonction ne
   // touchait jamais STATE._historyCache. Si l'onglet Historique avait déjà
   // été ouvert une fois dans la session (cache rempli), la séance qu'on
@@ -2603,15 +2620,24 @@ function buildSessionImageCanvas(s) {
   mctx.font = "16px Inter, system-ui, sans-serif";
   var workRuleLines = wrapCanvasText(mctx, s.timing.work_rule, W - PAD * 2);
 
-  var exerciseBlocks = s.exercises.map(function (ex) {
+  // Résultat réel (demande explicite : "partager la séance avec le
+  // résultat") : présent seulement pour une séance déjà réalisée avec
+  // retour soumis (voir handleSubmitFeedback/finishTimer) — absent pour la
+  // séance encore en cours, qui garde l'image "prescription" d'origine.
+  var feedbackByIdx = {};
+  (s.feedback_results || []).forEach(function (fr, i) { feedbackByIdx[i] = fr; });
+
+  var exerciseBlocks = s.exercises.map(function (ex, i) {
     mctx.font = "600 20px Inter, system-ui, sans-serif";
     var nameLines = wrapCanvasText(mctx, ex.name, W - PAD * 2 - 44);
-    return { nameLines: nameLines };
+    var fr = feedbackByIdx[i];
+    var feedbackLine = fr ? feedbackSummaryLine(fr) : null;
+    return { nameLines: nameLines, feedbackLine: feedbackLine };
   });
 
   var headerH = 110;
   var workRuleH = workRuleLines.length * 22 + 30;
-  var exercisesH = exerciseBlocks.reduce(function (sum, b) { return sum + b.nameLines.length * 26 + 48; }, 0);
+  var exercisesH = exerciseBlocks.reduce(function (sum, b) { return sum + b.nameLines.length * 26 + 48 + (b.feedbackLine ? 20 : 0); }, 0);
   var footerH = 50;
   var H = PAD + headerH + workRuleH + exercisesH + footerH + PAD;
 
@@ -2637,7 +2663,11 @@ function buildSessionImageCanvas(s) {
   y += 48;
 
   var chip1W = drawChip(ctx, PAD, y, FORMAT_LABELS[s.format] || s.format, colors.accent, colors.accentFg);
-  drawChip(ctx, PAD + chip1W + 12, y, "20 min", colors.surface2, colors.fg);
+  var durationLabel = (s.actual_duration_seconds != null) ? "Réalisée en " + fmtMMSS(s.actual_duration_seconds) : "20 min";
+  var chip2W = drawChip(ctx, PAD + chip1W + 12, y, durationLabel, colors.surface2, colors.fg);
+  if (s.rounds_completed != null && (s.format === "amrap" || s.format === "complex")) {
+    drawChip(ctx, PAD + chip1W + chip2W + 24, y, s.rounds_completed + (s.rounds_completed === 1 ? " tour" : " tours"), colors.surface2, colors.fg);
+  }
   y += 46;
 
   ctx.fillStyle = colors.fgMuted;
@@ -2665,6 +2695,12 @@ function buildSessionImageCanvas(s) {
     var qty = exerciseQtyLabel(ex) + (ex.prescribed_work_seconds && ex.format !== "interval" ? " · ~" + ex.prescribed_work_seconds + "s" : "");
     ctx.fillText(qty, PAD + 36, y + 18);
     y += 48;
+    if (block.feedbackLine) {
+      ctx.fillStyle = colors.accent;
+      ctx.font = "13px Inter, system-ui, sans-serif";
+      ctx.fillText(block.feedbackLine, PAD + 36, y - 12);
+      y += 20;
+    }
   });
 
   ctx.fillStyle = colors.fgMuted;
@@ -2674,8 +2710,17 @@ function buildSessionImageCanvas(s) {
   return canvas;
 }
 
-async function handleExportSessionImage() {
-  if (!STATE.currentSession) return;
+// Accepte en option une séance précise à exporter (demande explicite :
+// "partager la séance avec le résultat", pas seulement la séance en
+// cours) — ex. depuis le détail d'une séance passée dans l'Historique.
+// Garde-fou nécessaire : ce handler reste aussi branché tel quel sur un
+// addEventListener("click", handleExportSessionImage) (bouton d'export de
+// la séance EN COURS), qui appelle la fonction avec l'event DOM du clic en
+// premier argument — on ne le prend donc comme "la" séance que s'il
+// ressemble vraiment à une séance (un tableau .exercises).
+async function handleExportSessionImage(sessionArg) {
+  var session = (sessionArg && sessionArg.exercises) ? sessionArg : STATE.currentSession;
+  if (!session) return;
   if (!STATE.downloadsCap) { showToast("Export indisponible pour le moment."); return; }
   try {
     // Évite un très rare effet "police de secours" figé dans l'image si
@@ -2684,10 +2729,10 @@ async function handleExportSessionImage() {
     // est quasi instantané en pratique à ce stade (l'utilisateur a déjà vu
     // l'appli affichée dans ces mêmes polices avant de cliquer sur export).
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
-    var canvas = buildSessionImageCanvas(STATE.currentSession);
+    var canvas = buildSessionImageCanvas(session);
     var blob = await new Promise(function (resolve) { canvas.toBlob(resolve, "image/png"); });
     if (!blob) { showToast("Échec de la génération de l'image."); return; }
-    var dateStr = (STATE.currentSession.created_at || "").slice(0, 10) || "seance";
+    var dateStr = (session.created_at || "").slice(0, 10) || "seance";
     await STATE.downloadsCap.save({ filename: "fonte-" + dateStr + ".png", data: blob });
   } catch (e) {
     // Un refus explicite du spectateur ("non merci") n'est pas une erreur à
@@ -2862,11 +2907,43 @@ function tickTimer() {
   }, 1000);
 }
 
+// Durée réelle + tours réalisés au moment où le minuteur s'arrête (fin
+// naturelle OU arrêt volontaire via endSessionConfirmBtn, les deux passent
+// par finishTimer). Demande explicite ("consulter la séance réalisée en
+// détail avec les scores ET LES TEMPS") : avant cette fonction, aucune
+// donnée réelle (temps/tours) n'était jamais conservée nulle part — seules
+// les valeurs PRESCRITES à la génération existaient. amrap/complex ont un
+// compteur de tours explicite (t.round), incrémenté AVANT que le tour en
+// cours soit terminé (voir roundDoneBtn/tickTimer) : on retranche donc 1,
+// sauf pour "complex" en phase "rest" où le tour qui vient de se terminer
+// est déjà entièrement acquis. Le format "interval" n'a pas de compteur de
+// secondes écoulées global (seulement slotElapsed, remis à zéro à chaque
+// exercice) : on le reconstitue à partir de la position (tour, exercice,
+// seconde dans le créneau) — slotLen vaut toujours 60s pour ce format (voir
+// timerStep, branche "else").
+function computeActualSessionOutcome(t, session) {
+  if (!t) return { actual_duration_seconds: 0, rounds_completed: 0 };
+  if (t.mode === "amrap") {
+    return { actual_duration_seconds: t.elapsed || 0, rounds_completed: Math.max(0, (t.round || 1) - 1) };
+  }
+  if (t.mode === "complex") {
+    var roundsDone = t.phase === "rest" ? (t.round || 0) : Math.max(0, (t.round || 1) - 1);
+    return { actual_duration_seconds: t.totalElapsed || 0, rounds_completed: roundsDone };
+  }
+  var nEx = (session && session.exercises && session.exercises.length) || 1;
+  var dur = Math.max(0, (t.round || 1) - 1) * nEx * 60 + (t.exIdx || 0) * 60 + (t.slotElapsed || 0);
+  var rounds = Math.min(t.round || 0, t.totalRounds || t.round || 0);
+  return { actual_duration_seconds: dur, rounds_completed: rounds };
+}
+
 function finishTimer() {
   beep(1318, 300);
   announceTimer("Séance terminée.");
+  var outcome = computeActualSessionOutcome(STATE.timer, STATE.currentSession);
   STATE.timer = null;
   STATE.currentSession.status = "feedback";
+  STATE.currentSession.actual_duration_seconds = outcome.actual_duration_seconds;
+  STATE.currentSession.rounds_completed = outcome.rounds_completed;
   // Persisté tout de suite, pas seulement gardé en mémoire (bug signalé :
   // "l'historique oublie des séances") : une séance dont le minuteur est
   // allé à son terme (ou a été arrêtée volontairement, voir
@@ -2876,7 +2953,11 @@ function finishTimer() {
   // pour toujours : invisible nulle part dans l'Historique, comme si elle
   // n'avait jamais existé (voir renderHistorique / dbGetHistoryVisibleSessions).
   if (STATE.db && STATE.currentSession.session_id) {
-    dbUpdateSession(STATE.currentSession.session_id, { status: "feedback" }).catch(function (e) { console.error(e); });
+    dbUpdateSession(STATE.currentSession.session_id, {
+      status: "feedback",
+      actual_duration_seconds: outcome.actual_duration_seconds,
+      rounds_completed: outcome.rounds_completed
+    }).catch(function (e) { console.error(e); });
   }
   STATE._historyCache = null;
   render();
@@ -3082,6 +3163,27 @@ var ACTION_LABELS = {
   reduce: ["Réduction", "warn"], regress: ["Régression", "warn"], block: ["Bloqué", "danger"]
 };
 
+// Libellé court pour un libellé de choix de retour (ex. "too_easy" ->
+// "Trop facile"), utilisé à la fois dans le détail de séance et dans
+// l'image exportée. Retombe sur la valeur brute si elle n'est pas
+// reconnue (ne devrait pas arriver, mais évite un texte vide silencieux).
+function feedbackChoiceLabel(field, value) {
+  var choices = FEEDBACK_CHOICES[field] || [];
+  for (var i = 0; i < choices.length; i++) { if (choices[i][0] === value) return choices[i][1]; }
+  return value || "";
+}
+
+// Résumé compact d'un retour par exercice (demande explicite : "consulter
+// la séance réalisée en détail avec les scores"), utilisé dans l'image
+// exportée (une seule ligne, discrète) et réutilisable pour le détail HTML.
+function feedbackSummaryLine(fr) {
+  if (!fr) return null;
+  var parts = [feedbackChoiceLabel("perceived_difficulty", fr.perceived_difficulty), feedbackChoiceLabel("technique_quality", fr.technique_quality), feedbackChoiceLabel("completion", fr.completion)];
+  if (fr.pain_flag) parts.push("douleur signalée");
+  var lbl = ACTION_LABELS[fr.action] || [fr.action, "neutral"];
+  return parts.join(" · ") + " — " + lbl[0];
+}
+
 function renderFeedbackView(session) {
   var html = '<div class="card"><h2>Ton retour sur la séance</h2><div class="sub">Pour chaque exercice, indique ton ressenti réel — ça ajuste automatiquement la prochaine séance.</div></div>';
   session.exercises.forEach(function (ex, i) {
@@ -3205,6 +3307,17 @@ function renderHistorique() {
     return '<div class="card empty-state"><div class="es-icon skeleton">⏳</div>Chargement de l\'historique…</div>';
   }
   var sessions = STATE._historyCache;
+  // Vue détail (demande explicite : "consulter la séance réalisée en
+  // détail avec les scores et temps") : repose sur STATE.historyDetailId,
+  // retrouvé dans le lot déjà chargé ci-dessus (pas de second aller-retour
+  // réseau, dbGetHistoryVisibleSessions renvoie déjà les séances
+  // complètes). Si la séance a disparu (ex. supprimée dans un autre
+  // onglet), on retombe silencieusement sur la liste.
+  if (STATE.historyDetailId) {
+    var detailSession = sessions.filter(function (s) { return s.session_id === STATE.historyDetailId; })[0];
+    if (detailSession) return renderSessionDetail(detailSession);
+    STATE.historyDetailId = null;
+  }
   if (!sessions.length) return '<div class="card empty-state"><div class="es-icon">📋</div>Aucune séance réalisée pour le moment.</div>';
   var html = '<div class="card">';
   sessions.forEach(function (s) {
@@ -3216,6 +3329,7 @@ function renderHistorique() {
     html += '<div class="history-item" data-session-id="' + esc(s.session_id) + '">' +
       '<div class="hi-top"><span class="hi-date">' + esc(dateLabel) + '</span>' + statusChip + '</div>' +
       '<div class="hi-ex">' + esc(FORMAT_LABELS[s.format] || s.format) + ' — ' + s.exercises.map(function (e) { return e.name; }).join(", ") + '</div>';
+    html += '<div class="btn-row secondary-row"><button class="btn ghost small history-detail" type="button" data-session-id="' + esc(s.session_id) + '">Voir le détail</button></div>';
     if (STATE.historyDeleteConfirmId === s.session_id) {
       html += '<div class="btn-row secondary-row">' +
         '<button class="btn secondary history-delete-confirm" type="button" data-session-id="' + esc(s.session_id) + '">Confirmer la suppression</button>' +
@@ -3229,7 +3343,74 @@ function renderHistorique() {
   return html;
 }
 
+// Détail d'une séance déjà réalisée : prescrit vs. retour par exercice
+// (quand un retour a été soumis), durée réelle/tours réalisés (quand
+// capturés — voir finishTimer), et un bouton pour la partager en image
+// (même mécanisme que l'export de la séance en cours, voir
+// handleExportSessionImage, désormais généralisé à n'importe quelle
+// séance). Demande explicite : "consulter la séance réalisée en détail
+// avec les score et temps et de partager la séance avec le résultat".
+function renderSessionDetail(s) {
+  var date = new Date(s.completed_at || s.created_at);
+  var dateLabel = date.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" }) + " à " + date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  var feedbackByIdx = {};
+  (s.feedback_results || []).forEach(function (fr, i) { feedbackByIdx[i] = fr; });
+  var html = '<div class="card">';
+  html += '<div class="btn-row secondary-row"><button class="btn ghost small history-back" type="button">◂ Retour à l\'historique</button></div>';
+  html += '<h2>Séance du ' + esc(dateLabel) + '</h2>';
+  html += '<div class="ex-flags">';
+  html += '<span class="chip format">' + esc(FORMAT_LABELS[s.format] || s.format) + '</span> ';
+  html += '<span class="chip neutral">' + (s.actual_duration_seconds != null ? "Réalisée en " + esc(fmtMMSS(s.actual_duration_seconds)) : "Durée non enregistrée") + '</span> ';
+  if (s.rounds_completed != null && (s.format === "amrap" || s.format === "complex")) {
+    html += '<span class="chip neutral">' + s.rounds_completed + (s.rounds_completed === 1 ? " tour" : " tours") + '</span> ';
+  }
+  html += (s.status === "feedback" ? '<span class="chip warn">Retour non donné</span>' : '<span class="chip good">Terminée</span>');
+  html += '</div>';
+  html += '</div>';
+  html += '<div class="card">';
+  s.exercises.forEach(function (ex, i) {
+    var fr = feedbackByIdx[i];
+    html += '<div class="exercise-item">';
+    html += '<div class="ex-head"><span class="ex-name"><span class="ex-num">' + (i + 1) + '</span>' + esc(ex.name) + '</span>' +
+      '<span class="ex-qty tabular">' + esc(exerciseQtyLabel(ex)) + '</span></div>';
+    if (fr) {
+      var lbl = ACTION_LABELS[fr.action] || [fr.action, "neutral"];
+      html += '<div class="ex-flags">' +
+        '<span class="chip neutral">Ressenti : ' + esc(feedbackChoiceLabel("perceived_difficulty", fr.perceived_difficulty)) + '</span> ' +
+        '<span class="chip neutral">Technique : ' + esc(feedbackChoiceLabel("technique_quality", fr.technique_quality)) + '</span> ' +
+        '<span class="chip neutral">Réalisation : ' + esc(feedbackChoiceLabel("completion", fr.completion)) + '</span>' +
+        (fr.pain_flag ? ' <span class="chip danger">Douleur signalée</span>' : '') +
+        '</div>';
+      html += '<div class="ex-notes"><span class="chip ' + lbl[1] + '">' + esc(lbl[0]) + '</span> ' + esc(fr.reason) + '</div>';
+    } else {
+      html += '<div class="ex-flags"><span class="chip warn">Pas de retour donné pour cet exercice</span></div>';
+    }
+    html += '</div>';
+  });
+  html += '<div class="btn-row secondary-row"><button class="btn primary small history-share" type="button">Partager cette séance</button></div>';
+  html += '</div>';
+  return html;
+}
+
 function attachHistoriqueEvents() {
+  document.querySelectorAll(".history-detail").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      STATE.historyDetailId = btn.dataset.sessionId;
+      render();
+    });
+  });
+  document.querySelectorAll(".history-back").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      STATE.historyDetailId = null;
+      render();
+    });
+  });
+  document.querySelectorAll(".history-share").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var session = (STATE._historyCache || []).filter(function (s) { return s.session_id === STATE.historyDetailId; })[0];
+      if (session) handleExportSessionImage(session);
+    });
+  });
   document.querySelectorAll(".history-delete").forEach(function (btn) {
     btn.addEventListener("click", function () {
       STATE.historyDeleteConfirmId = btn.dataset.sessionId;
