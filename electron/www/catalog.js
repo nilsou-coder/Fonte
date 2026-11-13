@@ -11889,5 +11889,83 @@ const EXERCISE_CATALOG = [
     "source_refs": [],
     "family_role": "primary",
     "variant_id": "standard"
+  },
+  {
+    "id": "dumbbell_shrug",
+    "name_fr": "Haussement d'épaules (shrug) à deux haltères",
+    "name_en": "Standing two-dumbbell shrug",
+    "group": "upper_pull",
+    "movement_pattern": "scapular_elevation_bilateral",
+    "primary_muscles": [
+      "trapezes"
+    ],
+    "secondary_muscles": [
+      "deltoides_posterieurs"
+    ],
+    "equipment_requirements": [
+      "kettlebell:2"
+    ],
+    "load_mode": "kettlebell_two_hands_shrug",
+    "laterality": "bilateral",
+    "prescription_by_level": {
+      "beginner": {
+        "range": [
+          10,
+          12
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          20,
+          30
+        ]
+      },
+      "intermediate": {
+        "range": [
+          12,
+          15
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          25,
+          35
+        ]
+      },
+      "advanced": {
+        "range": [
+          15,
+          18
+        ],
+        "unit": "reps",
+        "target_work_seconds": [
+          30,
+          40
+        ]
+      }
+    },
+    "difficulty_1_to_5": {
+      "muscular": 2,
+      "technical": 1,
+      "cardio": 1,
+      "grip": 2,
+      "stability": 1
+    },
+    "minimum_level": "beginner",
+    "compatible_formats": [
+      "amrap",
+      "interval"
+    ],
+    "eligible_as_primary_family_exercise": false,
+    "catalog_status": "conditional_two_kettlebells",
+    "feedback_axis": "reps",
+    "coaching_notes": "Debout, une charge dans chaque main le long du corps, hausser les épaules verticalement vers les oreilles sans les faire rouler, puis redescendre contrôlé. Contrairement aux élévations/oiseau, les trapèzes tolèrent une charge nettement plus lourde : pas de plafond dédié (suit le plafond standard pull_bilateral).",
+    "safety_flags": [
+      "ne_pas_rouler_les_epaules",
+      "amplitude_courte_sans_a_coup"
+    ],
+    "regression_id": null,
+    "progression_id": null,
+    "source_refs": [],
+    "family_role": "accessory_only",
+    "variant_id": "standard"
   }
 ];
