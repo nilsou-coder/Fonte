@@ -419,7 +419,9 @@ const EXERCISE_CATALOG = [
     "regression_variant_name": "Supported lateral weight shift",
     "progression_variant_name": "Goblet lateral lunge",
     "family_role": "primary",
-    "variant_id": "standard"
+    "variant_id": "standard",
+    "two_kb_capable": true,
+    "two_kb_name_fr": "Fente latérale avec une kettlebell dans chaque main"
   },
   {
     "id": "step_up",
@@ -505,7 +507,9 @@ const EXERCISE_CATALOG = [
     "regression_variant_name": "Low step up",
     "progression_variant_name": "Goblet step up",
     "family_role": "primary",
-    "variant_id": "standard"
+    "variant_id": "standard",
+    "two_kb_capable": true,
+    "two_kb_name_fr": "Montée sur support avec une kettlebell dans chaque main"
   },
   {
     "id": "calf_raise",
@@ -4865,7 +4869,9 @@ const EXERCISE_CATALOG = [
     "progression_id": null,
     "source_refs": [],
     "family_role": "primary",
-    "variant_id": "standard"
+    "variant_id": "standard",
+    "two_kb_capable": true,
+    "two_kb_name_fr": "Cossack squat avec une kettlebell dans chaque main"
   },
   {
     "id": "forward_lunge",
@@ -4947,7 +4953,9 @@ const EXERCISE_CATALOG = [
     "progression_id": null,
     "source_refs": [],
     "family_role": "primary",
-    "variant_id": "standard"
+    "variant_id": "standard",
+    "two_kb_capable": true,
+    "two_kb_name_fr": "Fente avant avec une kettlebell dans chaque main"
   },
   {
     "id": "double_kb_front_squat",
