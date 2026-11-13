@@ -28,8 +28,7 @@
     ],
     "mac": {
       "target": ["dmg"],
-      "category": "public.app-category.healthcare-fitness",
-      "arch": ["x64", "arm64"]
+      "category": "public.app-category.healthcare-fitness"
     },
     "linux": {
       "target": ["AppImage"],

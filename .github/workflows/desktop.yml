@@ -39,9 +39,9 @@ jobs:
         if: matrix.os == 'windows-latest'
         run: npx electron-builder --win nsis
 
-      - name: Compiler (macOS — .dmg, non signé)
+      - name: Compiler (macOS — .dmg, non signé, Intel + Apple Silicon)
         if: matrix.os == 'macos-latest'
-        run: npx electron-builder --mac dmg
+        run: npx electron-builder --mac dmg --x64 --arm64
 
       - name: Publier les installeurs comme fichiers téléchargeables
         uses: actions/upload-artifact@v4
