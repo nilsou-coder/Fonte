@@ -26,6 +26,11 @@
       "main.js",
       "www/**/*"
     ],
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.healthcare-fitness",
+      "arch": ["x64", "arm64"]
+    },
     "linux": {
       "target": ["AppImage"],
       "category": "Utility"
