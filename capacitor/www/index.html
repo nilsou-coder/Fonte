@@ -608,6 +608,12 @@ var LOAD_SAFETY_CEILING_KG = {
 var DUMBBELL_INCOMPATIBLE_IDS = ["two_hand_kb_swing", "single_arm_kb_swing", "kb_clean", "kb_snatch", "american_swing", "bottoms_up_press"];
 
 function requirementsMet(ex, p) {
+  // Rack multi-poids (voir effectiveKbProfile) : substitue
+  // kettlebellWeightKg/kettlebellCount par le poids du rack choisi pour CET
+  // exercice, avant toute vérification ci-dessous. Sans rack actif
+  // (immense majorité des profils, comportement historique), p est
+  // retourné tel quel -- aucun changement de comportement.
+  p = effectiveKbProfile(ex, p, p.strengthLevel || "beginner");
   // Blocage manuel par profil (demande explicite : "donne la possibilité de
   // bloquer d'un profil certains exercices") : distinct du masquage global
   // de la Bibliothèque (hiddenExerciseIds, voir rebuildEffectiveCatalog) —
@@ -710,6 +716,10 @@ function requirementsMet(ex, p) {
    calibration (calKey inclut load_count) : le même exercice à un bras aurait
    pu se recalibrer différemment selon qu'on possède 1 ou 2 kettlebells. */
 function loadSignature(ex, p, level) {
+  // Rack multi-poids : même substitution que requirementsMet ci-dessus,
+  // AVANT decideKettlebellLoadCount (qui lit alors directement le poids
+  // choisi pour CET exercice, sans modification de son propre code).
+  p = effectiveKbProfile(ex, p, level);
   var req = ex.equipment_requirements || [];
   var needsTwo = req.indexOf("kettlebell:2") !== -1;
   var usesKb = usesKettlebellLoad(ex, p, level);
@@ -764,6 +774,119 @@ function decideKettlebellLoadCount(ex, p, level) {
    dans requirementsMet ci-dessus ; cette fonction ajuste le VOLUME pour tout
    le reste, dans les deux sens, sans jamais bloquer. */
 var KETTLEBELL_LEVEL_REFERENCE_KG = { beginner: 12, intermediate: 16, advanced: 20 };
+
+/* ============================================================
+   RACK MULTI-POIDS (demande explicite : "ajoute la possibilité de
+   déclarer plusieurs poids possédés, le moteur choisit le plus adapté par
+   exercice"). Profil optionnel, désactivé par défaut (comportement
+   historique à un seul poids totalement inchangé tant que
+   kettlebellRackEnabled est faux ou kettlebellRack est vide) :
+   p.kettlebellRack = liste de { weightKg, count } (count valant 1 ou 2,
+   comme kettlebellCount aujourd'hui) représentant chaque poids réellement
+   possédé, en plusieurs quantités.
+
+   Politique de choix CONFIRMÉE explicitement par l'utilisateur après
+   clarification : "le poids lourd tire vers moins de répétition et le
+   moins léger vers plus de répétition" -- c'est-à-dire que le choix de
+   poids pour un exercice donné doit suivre la nature même de l'exercice
+   (sa plage de répétitions de base, qui désigne déjà s'il est pensé pour
+   une charge lourde à faible volume ou une charge plus légère à volume
+   plus élevé), PUIS laisser kettlebellLoadRepFactor (mécanisme EXISTANT,
+   inchangé) affiner les répétitions prescrites à partir de CE poids
+   choisi -- aucune nouvelle logique de calibration/ajustement de volume
+   n'est ajoutée ici, uniquement la SÉLECTION de la charge à utiliser. */
+
+/* Classe un exercice "lourd/peu de répétitions" ou "léger/beaucoup de
+   répétitions" à partir de sa PROPRE plage prescrite au niveau de force
+   concerné -- jamais par id, comme loadSafetyCategory() plus haut. Une
+   plage en secondes (maintien chronométré) ne donne aucun signal de
+   répétitions exploitable : neutre dans ce cas. */
+function rackBiasForExercise(ex, level) {
+  var pres = ex.prescription_by_level && ex.prescription_by_level[level];
+  if (!pres || !pres.unit || TIME_UNITS.has(pres.unit)) return "neutral";
+  var lo = pres.range && pres.range[0];
+  if (lo == null) return "neutral";
+  if (lo <= 6) return "heavy";
+  if (lo >= 10) return "light";
+  return "neutral";
+}
+
+/* Choisit, parmi les poids du rack, celui à utiliser pour CET exercice.
+   Retourne null si le rack est absent/vide (aucune substitution -- le
+   profil à poids unique continue de s'appliquer tel quel), ou
+   {weightKg:0, count:0} si aucun poids du rack ne satisfait l'exigence
+   d'équipement de l'exercice (équivalent à ne pas en posséder, laisse
+   requirementsMet exclure l'exercice normalement). */
+function selectRackEntryForExercise(ex, p, level) {
+  var rack = p.kettlebellRack;
+  if (!rack || !rack.length) return null;
+  var req = ex.equipment_requirements || [];
+  var needsTwo = req.indexOf("kettlebell:2") !== -1 || ex.catalog_status === "conditional_two_kettlebells";
+  var feasible = rack.filter(function (r) { return r && r.weightKg > 0 && (needsTwo ? (r.count || 0) >= 2 : (r.count || 0) >= 1); });
+  if (!feasible.length) return { weightKg: 0, count: 0 };
+  var safetyCat = loadSafetyCategory(ex);
+  var ceilings = safetyCat && LOAD_SAFETY_CEILING_KG[safetyCat];
+  var ceilingForLevel = ceilings ? ceilings[level] * sexStrengthFactor(p.sex, ex.group) : Infinity;
+  function passesCeiling(weightKg) { return weightKg < ceilingForLevel; }
+  var bias = rackBiasForExercise(ex, level);
+  var ascending = feasible.slice().sort(function (a, b) { return a.weightKg - b.weightKg; });
+  var pick;
+  if (bias === "heavy") {
+    // Le plus lourd disponible qui reste sous le plafond de sécurité ; si
+    // même le plus léger possédé dépasse le plafond, on le laisse quand
+    // même remonter (requirementsMet rejettera normalement l'exercice,
+    // comme pour un profil à poids unique trop lourd pour son niveau).
+    var descending = ascending.slice().reverse();
+    pick = descending.filter(function (r) { return passesCeiling(r.weightKg); })[0] || ascending[0];
+  } else if (bias === "light") {
+    pick = ascending[0];
+  } else {
+    var ref = KETTLEBELL_LEVEL_REFERENCE_KG[level] || 16;
+    var underCeiling = ascending.filter(function (r) { return passesCeiling(r.weightKg); });
+    var pool = underCeiling.length ? underCeiling : ascending;
+    pick = pool.slice().sort(function (a, b) { return Math.abs(a.weightKg - ref) - Math.abs(b.weightKg - ref); })[0];
+  }
+  return { weightKg: pick.weightKg, count: needsTwo ? 2 : (pick.count || 1) };
+}
+
+/* Point d'entrée unique utilisé par requirementsMet()/loadSignature() :
+   quand le rack est actif, remplace kettlebellWeightKg/kettlebellCount
+   par le poids choisi pour CET exercice précis, puis laisse tout le reste
+   du moteur (plafonds de sécurité, decideKettlebellLoadCount,
+   kettlebellLoadRepFactor, calKey...) fonctionner à l'identique sur ce
+   profil "effectif" -- aucune de ces fonctions n'a besoin d'être modifiée
+   pour connaître l'existence du rack. */
+function effectiveKbProfile(ex, p, level) {
+  if (!p.kettlebellRackEnabled || !Array.isArray(p.kettlebellRack) || !p.kettlebellRack.length) return p;
+  var picked = selectRackEntryForExercise(ex, p, level);
+  if (!picked) return p;
+  if (picked.weightKg === p.kettlebellWeightKg && picked.count === p.kettlebellCount) return p;
+  var clone = Object.assign({}, p);
+  clone.kettlebellWeightKg = picked.weightKg;
+  clone.kettlebellCount = picked.count;
+  return clone;
+}
+
+/* Généralisations des deux seules vérifications d'équipement kettlebell
+   qui ne portent pas sur UN exercice précis (donc jamais couvertes par
+   effectiveKbProfile ci-dessus) : le message d'erreur "aucun format
+   disponible" (generateWorkout) et le biais "2 kettlebells déjà
+   atteignables dans ce groupe" (groupHasReachableTwoKb). Avec le rack
+   actif, "posséder au moins 1/2" devient "posséder au moins 1/2 d'AU
+   MOINS un des poids déclarés". Profil à poids unique (rack
+   désactivé/absent) : comportement strictement inchangé. */
+function hasAnyKettlebellEquipment(p) {
+  if (p.kettlebellRackEnabled && Array.isArray(p.kettlebellRack) && p.kettlebellRack.length) {
+    return p.kettlebellRack.some(function (r) { return r && r.weightKg > 0 && (r.count || 0) >= 1; });
+  }
+  return (p.kettlebellCount || 0) >= 1;
+}
+function hasTwoOfAnyKettlebellWeight(p) {
+  if (p.kettlebellRackEnabled && Array.isArray(p.kettlebellRack) && p.kettlebellRack.length) {
+    return p.kettlebellRack.some(function (r) { return r && r.weightKg > 0 && (r.count || 0) >= 2; });
+  }
+  return (p.kettlebellCount || 0) >= 2;
+}
 
 /* Poids de la pénalité de complexité (score, voir generateWorkout) PAR
    NIVEAU TECHNIQUE — remplace l'ancien booléen noviceMode unique (débutant
@@ -1149,7 +1272,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   });
 
   if (availableFormats.length === 0) {
-    if (p.kettlebellCount < 1 && !p.pullUpBarAvailable && !p.trxAvailable) {
+    if (!hasAnyKettlebellEquipment(p) && !p.pullUpBarAvailable && !p.trxAvailable) {
       throw new EngineError("Sans kettlebell, sans barre de traction et sans sangle TRX, le catalogue actuel n'a aucun exercice de tirage haut du corps disponible : impossible de générer une séance. Indique au moins un de ces trois équipements dans ton profil.");
     }
     throw new EngineError("Aucune combinaison de 5 exercices n'est disponible avec ce profil et les blocages de sécurité en cours (douleur signalée sur un exercice) : une réévaluation manuelle hors application est nécessaire avant de pouvoir régénérer une séance avec ce profil.");
@@ -1186,7 +1309,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
      du débutant (qui n'a pas à chercher le volume de charge maximal). */
   var groupHasReachableTwoKb = {};
   GROUP_ORDER.forEach(function (g) {
-    groupHasReachableTwoKb[g] = !lowStrengthMode && p.kettlebellCount >= 2 &&
+    groupHasReachableTwoKb[g] = !lowStrengthMode && hasTwoOfAnyKettlebellWeight(p) &&
       pools[g].some(function (e) { return (e.equipment_requirements || []).indexOf("kettlebell:2") !== -1; });
   });
 
@@ -1350,7 +1473,10 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     // (demande explicite : "si il est léger et du coup avec moins de rep"),
     // en plus de (pas à la place de) l'ajustement charge/ratio habituel de
     // kettlebellLoadRepFactor ci-dessus.
-    var mandatoryKbFactor = isMandatoryKbAtAdvanced(ex, p, effectiveStrengthLevel) ? 0.80 : 1.0;
+    // effectiveKbProfile (rack multi-poids) : même substitution que dans
+    // loadSignature/requirementsMet, nécessaire ici car isMandatoryKbAtAdvanced
+    // lit directement p.kettlebellCount sans passer par ces fonctions.
+    var mandatoryKbFactor = isMandatoryKbAtAdvanced(ex, effectiveKbProfile(ex, p, effectiveStrengthLevel), effectiveStrengthLevel) ? 0.80 : 1.0;
     var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor);
     var variant = ex.variant_id || "standard";
     var key = calKey(ex.id, variant, sig);
@@ -1604,6 +1730,12 @@ function defaultProfile(overrides) {
     // l'haltère, exclus quand ce choix est actif).
     equipmentType: "kettlebell",
     kettlebellWeightKg: 16, kettlebellCount: 1, pullUpBarAvailable: false,
+    // Rack multi-poids (demande explicite, mode additionnel optionnel) :
+    // désactivé par défaut -- kettlebellWeightKg/kettlebellCount ci-dessus
+    // restent la seule source de charge tant que kettlebellRackEnabled est
+    // faux, comportement historique inchangé pour tout profil existant qui
+    // n'a jamais vu ce réglage (voir effectiveKbProfile).
+    kettlebellRackEnabled: false, kettlebellRack: [],
     // Sangle de suspension (TRX) : matériel indépendant de la kettlebell/
     // barre de traction, ajoute des exercices de tirage/poussé/jambes/tronc
     // accessibles même sans aucun des deux (demande explicite).
@@ -1636,6 +1768,10 @@ function defaultProfile(overrides) {
 var STATE = {
   db: null, userCap: null, downloadsCap: null, isOwner: true, dbReady: false,
   tab: "seance", profile: null, profiles: {}, activeProfileId: null, profileDeleteConfirmId: null, profileFormMode: null,
+  // Brouillon d'édition du rack multi-poids pendant que le formulaire Profil
+  // est ouvert (voir ensureRackDraftInitialized/renderRackEditor) : null =
+  // pas encore initialisé pour cette entrée dans le formulaire.
+  profileRackDraft: null, profileRackEnabled: null,
   // baseCatalog = catalogue figé du code (catalog.js), jamais modifié ;
   // catalog = baseCatalog + surcharges utilisateur (exerciseOverrides)
   // fusionnées — c'est CETTE version que tout le moteur (génération de
@@ -2274,6 +2410,13 @@ async function handleSaveProfile(formData) {
     equipmentType: formData.equipmentType || "kettlebell",
     kettlebellWeightKg: formData.kettlebellWeightKg,
     kettlebellCount: formData.kettlebellCount,
+    // Rack multi-poids (demande explicite) : voir renderRackEditor/
+    // syncRackDraftFromDom pour la collecte des lignes saisies. kettlebellRack
+    // ne contient que des lignes valides (poids > 0, quantité 1 ou 2) ; vide
+    // ou kettlebellRackEnabled=false -> comportement à poids unique
+    // strictement inchangé (voir effectiveKbProfile).
+    kettlebellRackEnabled: !!formData.kettlebellRackEnabled,
+    kettlebellRack: Array.isArray(formData.kettlebellRack) ? formData.kettlebellRack : [],
     pullUpBarAvailable: formData.pullUpBarAvailable,
     // stableStepOrBox et trxAvailable étaient bien collectés dans formData
     // (voir #saveProfilBtn) mais jamais repris ici : la liste explicite de
@@ -2299,6 +2442,11 @@ async function handleSaveProfile(formData) {
     STATE.currentSession = null;
   }
   STATE.profileFormMode = null;
+  // Brouillon d'édition du rack (voir renderRackEditor) : réinitialisé pour
+  // qu'une prochaine ouverture du formulaire reparte des valeurs
+  // réellement enregistrées sur CE profil, pas d'un brouillon obsolète.
+  STATE.profileRackDraft = null;
+  STATE.profileRackEnabled = null;
   showToast(creatingNew ? "Profil créé et activé." : "Profil mis à jour.");
   setTab("seance");
 }
@@ -4211,9 +4359,45 @@ function renderProfileSwitcher() {
   return html;
 }
 
+/* Brouillon d'édition du rack multi-poids (voir renderRackEditor/
+   syncRackDraftFromDom) : initialisé une seule fois par entrée dans le
+   formulaire à partir des valeurs réellement enregistrées sur le profil,
+   puis conservé tel quel à travers les re-rendus déclenchés par
+   l'ajout/suppression d'une ligne ou le basculement du mode (sans quoi
+   chaque re-rendu perdrait la saisie en cours). Réinitialisé (mis à null)
+   après enregistrement ou changement de profil (voir handleSaveProfile et
+   les gestionnaires de profileSwitchRow/newProfilePill). */
+function ensureRackDraftInitialized(p) {
+  if (STATE.profileRackDraft == null) {
+    STATE.profileRackDraft = (p.kettlebellRack && p.kettlebellRack.length)
+      ? p.kettlebellRack.map(function (r) { return { weightKg: r.weightKg, count: r.count }; })
+      : [{ weightKg: p.kettlebellWeightKg || 16, count: 2 }];
+  }
+  if (STATE.profileRackEnabled == null) STATE.profileRackEnabled = !!p.kettlebellRackEnabled;
+}
+
+function renderRackEditor() {
+  var rows = STATE.profileRackDraft || [];
+  var html = '<div class="sub" style="margin:4px 0 8px;">Déclare chaque poids que tu possèdes avec sa quantité (1 ou 2). Pour chaque exercice, le poids le plus adapté est choisi automatiquement : plus lourd pour les mouvements à peu de répétitions, plus léger pour ceux à beaucoup de répétitions.</div>' +
+    '<div id="rackRows">' +
+    rows.map(function (row, i) {
+      return '<div class="row rack-row" data-idx="' + i + '" style="margin-bottom:8px; align-items:flex-end;">' +
+        '<label class="field" style="flex:1; margin-bottom:0;"><span class="label-text">Poids (kg)</span>' +
+        '<input type="number" class="rack-weight" min="2" max="48" step="1" value="' + row.weightKg + '"></label>' +
+        '<label class="field" style="flex:1; margin-bottom:0;"><span class="label-text">Quantité</span>' +
+        '<select class="rack-count"><option value="1"' + (row.count === 1 ? " selected" : "") + '>1</option><option value="2"' + (row.count === 2 ? " selected" : "") + '>2</option></select></label>' +
+        '<button class="btn ghost small rack-remove" type="button" style="flex:0 0 auto;">✕</button>' +
+        '</div>';
+    }).join("") +
+    '</div>' +
+    '<button class="btn secondary small" id="rackAddRowBtn" type="button">+ Ajouter un poids</button>';
+  return html;
+}
+
 function renderProfil() {
   var creatingNew = STATE.profileFormMode === "new" || !STATE.profile;
   var p = creatingNew ? defaultProfile() : STATE.profile;
+  ensureRackDraftInitialized(p);
   var html = renderProfileSwitcher();
   html += '<div class="card">' +
     '<h2>' + (creatingNew ? "Nouveau profil" : "Profil de " + esc(p.name || "")) + '</h2>' +
@@ -4233,6 +4417,14 @@ function renderProfil() {
     '<input type="number" id="f_weight" min="4" max="48" step="1" value="' + p.kettlebellWeightKg + '"></label>' +
     '<label class="field"><span class="label-text">Nombre d\'implément(s) (<span id="f_count_label">' + equipmentWord(2, p.equipmentType) + '</span>)</span>' +
     '<select id="f_count"><option value="0"' + (p.kettlebellCount === 0 ? " selected" : "") + '>0</option><option value="1"' + (p.kettlebellCount === 1 ? " selected" : "") + '>1</option><option value="2"' + (p.kettlebellCount === 2 ? " selected" : "") + '>2</option></select></label>' +
+    /* Rack multi-poids (demande explicite, mode additionnel optionnel) :
+       désactivé par défaut, les deux champs ci-dessus (poids unique +
+       quantité) restent seuls déterminants pour la génération -- aucun
+       changement de comportement pour qui n'active jamais ce mode. */
+    '<div class="toggle-row"><span>Mode rack (plusieurs poids différents)</span><label class="switch"><input type="checkbox" id="f_rack_enabled"' + (STATE.profileRackEnabled ? " checked" : "") + '><span class="track"></span></label></div>' +
+    (STATE.profileRackEnabled
+      ? renderRackEditor()
+      : '<div class="sub" style="margin-top:-6px;">Active ce mode si tu possèdes plusieurs poids différents (ex. 2x8kg et 2x16kg) : chaque exercice choisira automatiquement, parmi les poids déclarés, le plus adapté.</div>') +
     '<div class="toggle-row"><span>Barre de traction disponible</span><label class="switch"><input type="checkbox" id="f_pullup"' + (p.pullUpBarAvailable ? " checked" : "") + '><span class="track"></span></label></div>' +
     /* Nouvelle question (demande explicite : "ajoute le matériel dans le
        profil") : stableStepOrBox existait déjà comme champ profil mais
@@ -4314,6 +4506,21 @@ function updateEquipTypeLabels() {
   updateNoPullOptionsWarning();
 }
 
+/* Relit les lignes du rack actuellement affichées dans le DOM vers
+   STATE.profileRackDraft, AVANT tout changement structurel (ajout/
+   suppression de ligne, re-rendu) qui perdrait sinon la saisie en cours
+   sur les autres lignes. Ne fait rien si l'éditeur n'est pas affiché
+   (mode rack désactivé) : le brouillon déjà en mémoire reste tel quel. */
+function syncRackDraftFromDom() {
+  var rowEls = document.querySelectorAll("#rackRows .rack-row");
+  if (!rowEls.length) return;
+  STATE.profileRackDraft = Array.prototype.map.call(rowEls, function (rowEl) {
+    var w = parseFloat(rowEl.querySelector(".rack-weight").value) || 0;
+    var c = parseInt(rowEl.querySelector(".rack-count").value, 10) || 1;
+    return { weightKg: w, count: c };
+  });
+}
+
 function attachProfilEvents() {
   var sound = $("#f_sound"); if (sound) sound.addEventListener("change", function () { STATE.soundOn = sound.checked; try { localStorage.setItem("fonte_sound", STATE.soundOn ? "1" : "0"); } catch (e) {} });
   var countEl = $("#f_count"); if (countEl) countEl.addEventListener("change", updateNoPullOptionsWarning);
@@ -4322,16 +4529,41 @@ function attachProfilEvents() {
   var equipTypeEl = $("#f_equip_type"); if (equipTypeEl) equipTypeEl.addEventListener("change", updateEquipTypeLabels);
   updateNoPullOptionsWarning();
 
+  var rackToggle = $("#f_rack_enabled");
+  if (rackToggle) rackToggle.addEventListener("change", function () {
+    syncRackDraftFromDom();
+    STATE.profileRackEnabled = rackToggle.checked;
+    render();
+  });
+  var addRowBtn = $("#rackAddRowBtn");
+  if (addRowBtn) addRowBtn.addEventListener("click", function () {
+    syncRackDraftFromDom();
+    STATE.profileRackDraft.push({ weightKg: 16, count: 1 });
+    render();
+  });
+  document.querySelectorAll(".rack-remove").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      syncRackDraftFromDom();
+      var idx = parseInt(btn.closest(".rack-row").dataset.idx, 10);
+      STATE.profileRackDraft.splice(idx, 1);
+      render();
+    });
+  });
+
   var switchRow = $("#profileSwitchRow");
   if (switchRow) switchRow.querySelectorAll(".choice-pill").forEach(function (pill) {
     pill.addEventListener("click", async function () {
       STATE.profileFormMode = null;
+      STATE.profileRackDraft = null;
+      STATE.profileRackEnabled = null;
       await switchActiveProfile(pill.dataset.profileId);
     });
   });
   var newPill = $("#newProfilePill");
   if (newPill) newPill.addEventListener("click", function () {
     STATE.profileFormMode = "new";
+    STATE.profileRackDraft = null;
+    STATE.profileRackEnabled = null;
     render();
   });
 
@@ -4354,12 +4586,21 @@ function attachProfilEvents() {
   var save = $("#saveProfilBtn"); if (save) save.addEventListener("click", async function () {
     if (!STATE.isOwner) { showToast("Lecture seule."); return; }
     save.disabled = true;
+    // Rack multi-poids : relit les lignes affichées (si l'éditeur est
+    // ouvert) avant de les filtrer aux lignes valides uniquement (poids
+    // renseigné, quantité 1 ou 2) -- une ligne laissée vide ou invalide
+    // est simplement ignorée plutôt que de bloquer l'enregistrement.
+    syncRackDraftFromDom();
+    var rackEnabled = $("#f_rack_enabled") ? $("#f_rack_enabled").checked : false;
+    var rackRows = (STATE.profileRackDraft || []).filter(function (r) { return r.weightKg > 0 && (r.count === 1 || r.count === 2); });
     var formData = {
       name: $("#f_name").value,
       sex: $("#f_sex").value,
       equipmentType: $("#f_equip_type") ? $("#f_equip_type").value : "kettlebell",
       kettlebellWeightKg: parseFloat($("#f_weight").value) || 16,
       kettlebellCount: parseInt($("#f_count").value, 10),
+      kettlebellRackEnabled: rackEnabled && rackRows.length > 0,
+      kettlebellRack: rackRows,
       pullUpBarAvailable: $("#f_pullup").checked,
       stableStepOrBox: $("#f_stepbox").checked,
       trxAvailable: $("#f_trx").checked,
