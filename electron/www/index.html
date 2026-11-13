@@ -1806,20 +1806,57 @@ LocalDb.prototype.collection = function (path) {
   return builder;
 };
 // Équivalent local de la capacité "downloads" de l'artefact (demande : même
-// bouton d'export d'image de séance, utilisable hors de claude.ai) :
-// déclenche un téléchargement natif du navigateur via un <a download>
-// temporaire, sans aucune dépendance ni service tiers.
+// bouton d'export d'image de séance, utilisable hors de claude.ai).
+//
+// Bug corrigé : la première version ne déclenchait qu'un <a download>, qui
+// fonctionne dans un vrai navigateur (Electron inclus) mais PAS dans la
+// WebView Android utilisée par l'app Capacitor -- celle-ci n'a aucune
+// gestion native du téléchargement de blob, donc le clic ne faisait
+// strictement rien (exactement le symptôme "l'export ne fonctionne pas").
+//
+// Sur mobile, on utilise maintenant en priorité l'API Web Share
+// (navigator.share avec un fichier), qui ouvre le vrai menu de partage
+// Android (Messages, WhatsApp, etc.) -- ce qui correspond d'ailleurs mieux
+// à l'intention ("partager la séance") que le simple fait de l'enregistrer
+// dans Téléchargements. On ne retombe sur le <a download> que si le
+// partage natif n'est pas disponible (Electron, vieux navigateur) ou que
+// le fichier n'est pas partageable.
 function localDownloadsShim() {
+  function downloadViaAnchor(blob, filename, resolve, reject) {
+    try {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); resolve(); }, 150);
+    } catch (e) { reject(e); }
+  }
   return {
     save: function (opts) {
       return new Promise(function (resolve, reject) {
         try {
           var blob = (opts.data instanceof Blob) ? opts.data : new Blob([opts.data]);
-          var url = URL.createObjectURL(blob);
-          var a = document.createElement("a");
-          a.href = url; a.download = opts.filename || "export";
-          document.body.appendChild(a); a.click();
-          setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); resolve(); }, 150);
+          var filename = opts.filename || "export";
+          var canUseWebShare = typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof File === "function";
+          if (canUseWebShare) {
+            var file;
+            try { file = new File([blob], filename, { type: blob.type || "application/octet-stream" }); }
+            catch (e) { file = null; }
+            var shareable = false;
+            try { shareable = !!file && (typeof navigator.canShare !== "function" || navigator.canShare({ files: [file] })); }
+            catch (e) { shareable = false; }
+            if (shareable) {
+              navigator.share({ files: [file] }).then(resolve, function (err) {
+                // Partage fermé/annulé par l'utilisateur : pas une erreur à
+                // signaler, juste un choix (cohérent avec le traitement des
+                // refus de la vraie capacité "downloads", voir appelant).
+                if (err && err.name === "AbortError") { resolve(); return; }
+                downloadViaAnchor(blob, filename, resolve, reject);
+              });
+              return;
+            }
+          }
+          downloadViaAnchor(blob, filename, resolve, reject);
         } catch (e) { reject(e); }
       });
     }
@@ -2485,7 +2522,7 @@ function buildSessionImageCanvas(s) {
 
 async function handleExportSessionImage() {
   if (!STATE.currentSession) return;
-  if (!STATE.downloadsCap) { showToast("Export indisponible hors application Claude."); return; }
+  if (!STATE.downloadsCap) { showToast("Export indisponible pour le moment."); return; }
   try {
     // Évite un très rare effet "police de secours" figé dans l'image si
     // Oswald/Inter (Google Fonts, chargées en <head>) ne sont pas encore
