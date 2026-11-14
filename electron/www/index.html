@@ -804,6 +804,93 @@ function decideKettlebellLoadCount(ex, p, level) {
 var KETTLEBELL_LEVEL_REFERENCE_KG = { beginner: 12, intermediate: 16, advanced: 20 };
 
 /* ============================================================
+   PROFIL DE FORCE/FAIBLESSE PAR FAMILLE DE SCHÉMA DE MOUVEMENT (demande
+   explicite : "établis un profil de force et faiblesse sur les différents
+   groupes d'exercice pour pouvoir mieux estimer les charges adéquates
+   d'un exercice à l'autre et d'une séance à l'autre" -- granularité
+   confirmée par l'utilisateur : plus fine que ex.group (5 valeurs), par
+   SCHÉMA DE MOUVEMENT plutôt que par simple groupe musculaire).
+
+   ex.movement_pattern compte ~130 valeurs distinctes dans le catalogue,
+   presque toujours UN SEUL exercice par valeur -- bien trop fin pour
+   accumuler un historique de retours exploitable par valeur.
+   movementFamilyForExercise() les regroupe en 12 familles stables, par
+   préfixe de movement_pattern (jamais par id d'exercice individuel, comme
+   loadSafetyCategory()/rackBiasForExercise() plus haut/bas) : poussée
+   verticale/horizontale, tirage vertical/horizontal, squat, fente,
+   charnière de hanche, portage, rotation/anti-rotation du tronc, flexion/
+   anti-extension du tronc, et deux familles d'isolation (triceps/épaule
+   latérale en poussée, biceps/épaule arrière/trapèzes en tirage) séparées
+   des mouvements composés -- une isolation reste par nature à charge
+   légère (voir shoulder_isolation_light) et mélanger son retour à celui
+   d'un mouvement composé lourd du même groupe brouillerait le signal.
+   kettlebell_halo (mobilité pure d'épaule, pas un indicateur de force) est
+   volontairement exclu : retourne null, jamais agrégé. */
+function movementFamilyForExercise(ex) {
+  var pattern = ex.movement_pattern || "";
+  if (pattern === "shoulder_circumduction_control") return null;
+
+  if (pattern === "elbow_extension_lying_bilateral" || pattern === "elbow_extension_overhead_bilateral" || pattern === "trx_elbow_extension_bilateral") return "push_isolation";
+  if (ex.id === "dumbbell_front_raise_two_hands" || ex.id === "dumbbell_lateral_raise") return "push_isolation";
+  if (pattern === "elbow_flexion_bilateral" || pattern === "elbow_flexion_alternating" || pattern === "trx_elbow_flexion_bilateral") return "pull_isolation";
+  if (pattern === "shoulder_isolation_raise_rear_delt" || pattern === "scapular_elevation_bilateral" || pattern === "trx_posterior_shoulder_pull_isolation") return "pull_isolation";
+  if (pattern.indexOf("ankle_plantarflexion") === 0) return "squat"; // mollet, accessoire bas du corps -- repli pragmatique (trop peu d'exercices pour une famille dédiée)
+
+  if (pattern.indexOf("vertical_push") === 0) return "vertical_push";
+  if (pattern.indexOf("horizontal_push") === 0 || pattern.indexOf("trx_horizontal_push") === 0) return "horizontal_push";
+
+  if (pattern.indexOf("vertical_pull") === 0 || pattern.indexOf("hanging_grip") === 0 || pattern === "hanging_strict_leg_raise_to_bar") return "vertical_pull";
+  if (pattern.indexOf("horizontal_pull") === 0 || pattern.indexOf("trx_horizontal_pull") === 0) return "horizontal_pull";
+
+  if (pattern.indexOf("squat") === 0 || pattern.indexOf("trx_squat") === 0 || pattern === "single_leg_step") return "squat";
+  if (pattern.indexOf("lunge") === 0 || pattern.indexOf("trx_lunge") === 0) return "lunge";
+
+  if (pattern.indexOf("hip_hinge") === 0 || pattern.indexOf("hip_extension") === 0 || pattern.indexOf("trx_hip_extension") === 0 || pattern === "spinal_extension_isometric_prone") return "hinge";
+
+  if (pattern.indexOf("anti_lateral_flexion_loaded_carry") === 0 || pattern === "anti_lateral_flexion_dynamic_loaded" || pattern === "full_body_transitional_loaded_stability") return "carry";
+
+  if (pattern.indexOf("anti_rotation") === 0 || pattern.indexOf("trx_anti_rotation") === 0 || pattern.indexOf("controlled_trunk_rotation") === 0 || pattern === "lateral_trunk_flexion_loaded" || pattern === "anti_lateral_flexion_dynamic" || pattern === "anti_lateral_flexion_isometric" || pattern === "anti_lateral_flexion_isometric_leg_raise") return "core_rotation";
+
+  if (pattern.indexOf("anti_extension") === 0 || pattern.indexOf("trx_anti_extension") === 0 || pattern.indexOf("trunk_flexion") === 0 || pattern === "hanging_trunk_flexion_pelvic_control") return "core_flexion";
+
+  return null; // non classé (ne devrait pas arriver, vérifié sur tout le catalogue par les tests) -- jamais agrégé, sans effet sur la sélection de charge
+}
+
+/* Agrège le retour "load_fit" (voir FEEDBACK_CHOICES, remplace "completion")
+   dans p.movementFamilyProfile[famille] = {score, samples}. too_light/good/
+   too_heavy -> +1/0/-1, combinés par moyenne mobile exponentielle (alpha
+   0.3 après le tout premier échantillon, qui fixe directement le score
+   initial) : les retours récents pèsent davantage que les anciens, sans
+   qu'un seul retour isolé fasse basculer tout le score d'un coup. Pure
+   (ne mute jamais movementFamilyProfile en entrée, retourne une nouvelle
+   référence) : facilite les tests et s'accorde avec le reste de l'appli,
+   qui ne mute jamais STATE.profile en place (voir handleToggleBlockExercise
+   et consorts : clone + réassignation). */
+function applyMovementFamilyFeedback(movementFamilyProfile, exerciseId, loadFit, catalogById) {
+  var ex = catalogById && catalogById[exerciseId];
+  if (!ex) return movementFamilyProfile;
+  var family = movementFamilyForExercise(ex);
+  if (!family) return movementFamilyProfile;
+  var delta = { too_light: 1, good: 0, too_heavy: -1 }[loadFit];
+  if (delta == null) return movementFamilyProfile;
+  var next = Object.assign({}, movementFamilyProfile);
+  var cur = next[family] || { score: 0, samples: 0 };
+  var alpha = cur.samples === 0 ? 1 : 0.3;
+  next[family] = { score: cur.score + alpha * (delta - cur.score), samples: cur.samples + 1 };
+  return next;
+}
+
+// Sous ce nombre d'échantillons pour une famille donnée, le score est jugé
+// trop peu fiable (un seul retour isolé) pour influencer la sélection de
+// charge -- voir selectRackEntryForExercise (biais "neutral" uniquement).
+var MOVEMENT_FAMILY_MIN_SAMPLES = 2;
+// Amplitude maximale de l'ajustement de référence : un score plafond
+// (-1/+1, point faible/fort avéré) décale la référence de ±20%. Valeur de
+// départ raisonnable (jamais testée en conditions réelles) -- à affiner
+// si l'usage montre qu'elle est trop ou trop peu sensible.
+var MOVEMENT_FAMILY_REF_ADJUST_FACTOR = 0.2;
+
+/* ============================================================
    RACK MULTI-POIDS (demande explicite : "ajoute la possibilité de
    déclarer plusieurs poids possédés, le moteur choisit le plus adapté par
    exercice"). Profil optionnel, désactivé par défaut (comportement
@@ -829,12 +916,36 @@ var KETTLEBELL_LEVEL_REFERENCE_KG = { beginner: 12, intermediate: 16, advanced: 
    n'est ajoutée ici, uniquement la SÉLECTION de la charge à utiliser. */
 
 /* Classe un exercice "lourd/peu de répétitions" ou "léger/beaucoup de
-   répétitions" à partir de sa PROPRE plage prescrite au niveau de force
-   concerné -- jamais par id, comme loadSafetyCategory() plus haut. Une
-   plage en secondes (maintien chronométré) ne donne aucun signal de
-   répétitions exploitable : neutre dans ce cas. */
+   répétitions" à partir de sa PROPRE plage prescrite -- jamais par id,
+   comme loadSafetyCategory() plus haut. Une plage en secondes (maintien
+   chronométré) ne donne aucun signal de répétitions exploitable : neutre
+   dans ce cas.
+
+   CORRECTIF ANOMALIE SIGNALÉE (demande explicite : "sur le profil HO...
+   niveau avancé avec des haltères de 15kg et de 5kg... développé militaire
+   avec des 5 kilos c'est beaucoup trop léger pour le niveau") : la plage
+   lue était celle du niveau de FORCE COURANT (ex, level), alors que le
+   commentaire ci-dessus annonçait déjà "sa plage de répétitions de BASE"
+   -- or, pour l'immense majorité du catalogue, la plage de répétitions
+   prescrite AUGMENTE avec le niveau (progression de volume normale, rien
+   à voir avec la nature lourde/légère du mouvement), ce qui faisait
+   basculer le biais de "heavy"/"neutral" vers "light" en avancé pour des
+   mouvements de force composés tout à fait normaux (ex.
+   dumbbell_standing_shoulder_press : [5,7] en débutant -> [10,12] en
+   avancé, donc "light" en avancé alors que c'est un développé militaire
+   classique) -- vérifié : 89 exercices du catalogue étaient concernés par
+   ce même glissement. Corrigé en lisant désormais la plage du NIVEAU
+   MINIMUM de déblocage de l'exercice (ex.minimum_level, jamais [0,0] à ce
+   niveau précis -- vérifié sur tout le catalogue), qui capture la nature
+   INTRINSÈQUE du mouvement indépendamment du niveau de FORCE pour lequel
+   la séance est générée : le biais d'un exercice donné est désormais
+   invariant par niveau (plus aucun "flip" possible), conforme à l'intention
+   documentée plus haut ("le choix de poids... doit suivre LA NATURE MÊME
+   de l'exercice"). Le paramètre "level" n'est donc plus utilisé pour cette
+   lecture (gardé dans la signature pour ne pas changer les appelants). */
 function rackBiasForExercise(ex, level) {
-  var pres = ex.prescription_by_level && ex.prescription_by_level[level];
+  var refLevel = ex.minimum_level || "beginner";
+  var pres = ex.prescription_by_level && ex.prescription_by_level[refLevel];
   if (!pres || !pres.unit || TIME_UNITS.has(pres.unit)) return "neutral";
   var lo = pres.range && pres.range[0];
   if (lo == null) return "neutral";
@@ -899,6 +1010,23 @@ function selectRackEntryForExercise(ex, p, level) {
     pick = ascending[0];
   } else {
     var ref = KETTLEBELL_LEVEL_REFERENCE_KG[level] || 16;
+    // Profil de force/faiblesse par famille de mouvement (demande
+    // explicite : "établis un profil de force et faiblesse... pour mieux
+    // estimer les charges adéquates d'un exercice à l'autre") : décale la
+    // référence "neutre" selon le score accumulé pour la famille de CET
+    // exercice -- point faible (score négatif, trop souvent "trop lourde")
+    // -> référence plus basse ; point fort (positif, trop souvent "trop
+    // légère") -> référence plus haute. Seuil MOVEMENT_FAMILY_MIN_SAMPLES
+    // avant d'appliquer quoi que ce soit (un seul retour isolé ne suffit
+    // pas). N'affecte QUE ce biais neutre : les biais heavy/light
+    // ci-dessus restent "le plus lourd/léger possédé sous le plafond", déjà
+    // la bonne réponse par nature du mouvement (voir rackBiasForExercise),
+    // sans ambiguïté à trancher par un score agrégé.
+    var family = movementFamilyForExercise(ex);
+    var famProfile = family && p.movementFamilyProfile && p.movementFamilyProfile[family];
+    if (famProfile && famProfile.samples >= MOVEMENT_FAMILY_MIN_SAMPLES) {
+      ref = ref * (1 + MOVEMENT_FAMILY_REF_ADJUST_FACTOR * famProfile.score);
+    }
     var underCeiling = ascending.filter(function (r) { return passesCeiling(r.weightKg); });
     var pool = underCeiling.length ? underCeiling : ascending;
     pick = pool.slice().sort(function (a, b) { return Math.abs(a.weightKg - ref) - Math.abs(b.weightKg - ref); })[0];
@@ -1680,9 +1808,26 @@ function increaseOneTarget(cal, event) {
   return false;
 }
 
+/* Retour "charge" (load_fit : too_light/good/too_heavy), avec repli pour
+   les enregistrements antérieurs à son introduction -- demande explicite
+   : "remplace la question réalisation par une autre plus pertinente pour
+   t'orienter sur la charge adéquate", qui remplace l'ancien champ
+   "completion" (complete/partial/not_completed). Les anciens retours
+   stockés (cal.recent_feedback d'avant ce changement, ou tout
+   enregistrement historique) n'ont que "completion" : équivalence
+   conservée pour ne rien casser rétroactivement -- "complete" se
+   comportait comme un retour sain (pas de réduction) donc -> "good" ;
+   toute série non complétée déclenchait déjà une réduction (voir plus bas)
+   donc -> "too_heavy", le plus proche équivalent. */
+function loadFitOf(e) {
+  if (e.load_fit != null) return e.load_fit;
+  if (e.completion != null) return e.completion === "complete" ? "good" : "too_heavy";
+  return "good";
+}
+
 function isCleanEasy(e) {
   return e.perceived_difficulty === "too_easy" && e.technique_quality === "clean" &&
-    e.completion === "complete" && !e.pain_flag;
+    loadFitOf(e) !== "too_heavy" && !e.pain_flag;
 }
 
 function emptyFormatCalibration(event) {
@@ -1747,13 +1892,13 @@ function recalibrate(event, oldCal) {
     reason = "Technique dégradée ou incertaine : réduction de la dose pour sécuriser le mouvement.";
     reduceTarget(fc);
     if (event.exercise_id === "ballistic_row") old.eligibility_status = "locked_reassessment";
-  } else if (event.perceived_difficulty === "too_hard" || event.completion !== "complete") {
+  } else if (event.perceived_difficulty === "too_hard" || loadFitOf(event) === "too_heavy") {
     action = "reduce";
-    reason = "Effort excessif ou série non terminée : réduction d'une seule variable de 10 à 20 %.";
+    reason = "Effort excessif ou charge trop lourde signalée : réduction d'une seule variable de 10 à 20 %.";
     reduceTarget(fc);
   } else {
     fc.clean_success_count = recentIncl.filter(function (e) {
-      return e.technique_quality === "clean" && e.completion === "complete" && !e.pain_flag;
+      return e.technique_quality === "clean" && loadFitOf(e) !== "too_heavy" && !e.pain_flag;
     }).length;
     var successes = recentIncl.filter(isCleanEasy).length;
     if (successes >= 2) {
@@ -2556,6 +2701,14 @@ async function handleSubmitFeedback(session, answers) {
   // forme de session.exercises ailleurs dans le code (export image,
   // génération, etc.).
   var feedbackResults = [];
+  // Profil de force/faiblesse par famille de mouvement (demande utilisateur) :
+  // chaque retour "load_fit" (trop légère/bien/trop lourde) sur un exercice
+  // met à jour, via moyenne mobile exponentielle, le score de la famille de
+  // mouvement correspondante (voir applyMovementFamilyFeedback). On clone le
+  // profil une fois avant la boucle et on l'accumule au fil des exercices,
+  // puis on persiste une seule fois à la fin (évite N sauvegardes DB).
+  var catalogById = STATE._catalogById || (STATE._catalogById = buildCatalogIndex(STATE.catalog));
+  var movementFamilyProfile = Object.assign({}, STATE.profile.movementFamilyProfile);
   for (var i = 0; i < session.exercises.length; i++) {
     var ex = session.exercises[i];
     var a = answers[i];
@@ -2568,7 +2721,7 @@ async function handleSubmitFeedback(session, answers) {
       // seulement de l'exercice et de la charge.
       format: ex.format,
       perceived_difficulty: a.perceived_difficulty, technique_quality: a.technique_quality,
-      completion: a.completion, pain_flag: a.pain_flag,
+      load_fit: a.load_fit, pain_flag: a.pain_flag,
       prescribed_unit: ex.prescribed_unit, prescribed_quantity: ex.prescribed_quantity,
       prescribed_work_seconds: ex.prescribed_work_seconds, calibration_range: ex.calibration_range,
       timestamp: new Date().toISOString()
@@ -2581,15 +2734,22 @@ async function handleSubmitFeedback(session, answers) {
     feedbackResults.push({
       exercise_id: ex.exercise_id, variant_id: ex.variant_id, name: ex.name,
       perceived_difficulty: a.perceived_difficulty, technique_quality: a.technique_quality,
-      completion: a.completion, pain_flag: !!a.pain_flag,
+      load_fit: a.load_fit, pain_flag: !!a.pain_flag,
       action: result.action, reason: result.reason
     });
+    movementFamilyProfile = applyMovementFamilyFeedback(movementFamilyProfile, ex.exercise_id, loadFitOf(event), catalogById);
   }
   var completedAt = new Date().toISOString();
   await dbUpdateSession(session.session_id, { status: "completed", completed_at: completedAt, feedback_results: feedbackResults });
   session.status = "completed";
   session.completed_at = completedAt;
   session.feedback_results = feedbackResults;
+  // Persistance du profil de force/faiblesse mis à jour (même motif que
+  // handleToggleBlockExercise : clone-and-reassign de STATE.profile/profiles).
+  var updatedProfile = Object.assign({}, STATE.profile, { movementFamilyProfile: movementFamilyProfile, updated_at: new Date().toISOString() });
+  await dbSaveProfile(updatedProfile);
+  STATE.profile = updatedProfile;
+  STATE.profiles[updatedProfile.id] = updatedProfile;
   // Bug signalé ("l'historique oublie des séances") : cette fonction ne
   // touchait jamais STATE._historyCache. Si l'onglet Historique avait déjà
   // été ouvert une fois dans la session (cache rempli), la séance qu'on
@@ -3392,11 +3552,38 @@ function attachTimerEvents() {
 
 /* --- Feedback --- */
 
+/* "load_fit" remplace "completion" (demande explicite : "remplace la
+   question réalisation par une autre plus pertinente pour t'orienter sur
+   la charge adéquate pour les prochaines fois et sur les exercices
+   similaires") : question directement sur la charge (trop légère/bien/
+   trop lourde) plutôt que sur la complétion de la série -- c'est ce champ
+   qui alimente désormais le profil de force/faiblesse par famille de
+   mouvement (voir applyMovementFamilyFeedback). "completion" n'est plus
+   écrit nulle part (voir handleSubmitFeedback) ; LEGACY_COMPLETION_CHOICES
+   plus bas reste uniquement pour afficher correctement les séances déjà
+   enregistrées avant ce changement. */
 var FEEDBACK_CHOICES = {
   perceived_difficulty: [["too_easy", "Trop facile"], ["well_calibrated", "Bien calibré"], ["too_hard", "Trop dur"]],
   technique_quality: [["clean", "Propre"], ["degraded", "Dégradée"], ["uncertain", "Incertaine"]],
-  completion: [["complete", "Complète"], ["partial", "Partielle"], ["not_completed", "Pas réalisée"]]
+  load_fit: [["too_light", "Trop légère"], ["good", "Bien"], ["too_heavy", "Trop lourde"]]
 };
+// Uniquement pour l'affichage des séances enregistrées avant l'introduction
+// de "load_fit" -- jamais écrit, jamais lu par recalibrate (voir loadFitOf
+// pour l'équivalence utilisée côté calibration).
+var LEGACY_COMPLETION_CHOICES = [["complete", "Complète"], ["partial", "Partielle"], ["not_completed", "Pas réalisée"]];
+function legacyCompletionLabel(value) {
+  for (var i = 0; i < LEGACY_COMPLETION_CHOICES.length; i++) { if (LEGACY_COMPLETION_CHOICES[i][0] === value) return LEGACY_COMPLETION_CHOICES[i][1]; }
+  return value || "";
+}
+// Troisième chip d'un retour par exercice : "Charge" (nouveau champ
+// load_fit) pour toute séance enregistrée depuis ce changement, ou
+// "Réalisation" (ancien champ completion) pour une séance plus ancienne
+// qui n'a jamais eu load_fit -- jamais les deux à la fois sur un même
+// enregistrement.
+function loadFitOrLegacyLabel(fr) {
+  if (fr.load_fit != null) return { label: "Charge", value: feedbackChoiceLabel("load_fit", fr.load_fit) };
+  return { label: "Réalisation", value: legacyCompletionLabel(fr.completion) };
+}
 var ACTION_LABELS = {
   maintain: ["Maintien", "neutral"], progress: ["Progression", "good"],
   reduce: ["Réduction", "warn"], regress: ["Régression", "warn"], block: ["Bloqué", "danger"]
@@ -3417,7 +3604,7 @@ function feedbackChoiceLabel(field, value) {
 // exportée (une seule ligne, discrète) et réutilisable pour le détail HTML.
 function feedbackSummaryLine(fr) {
   if (!fr) return null;
-  var parts = [feedbackChoiceLabel("perceived_difficulty", fr.perceived_difficulty), feedbackChoiceLabel("technique_quality", fr.technique_quality), feedbackChoiceLabel("completion", fr.completion)];
+  var parts = [feedbackChoiceLabel("perceived_difficulty", fr.perceived_difficulty), feedbackChoiceLabel("technique_quality", fr.technique_quality), loadFitOrLegacyLabel(fr).value];
   if (fr.pain_flag) parts.push("douleur signalée");
   var lbl = ACTION_LABELS[fr.action] || [fr.action, "neutral"];
   return parts.join(" · ") + " — " + lbl[0];
@@ -3429,11 +3616,15 @@ function renderFeedbackView(session) {
     html += '<div class="feedback-block" data-idx="' + i + '">' +
       '<h3>' + (i + 1) + '. ' + esc(ex.name) + '</h3>' +
       Object.keys(FEEDBACK_CHOICES).map(function (field) {
-        var label = field === "perceived_difficulty" ? "Ressenti" : field === "technique_quality" ? "Technique" : "Réalisation";
+        var label = field === "perceived_difficulty" ? "Ressenti" : field === "technique_quality" ? "Technique" : "Charge";
         return '<div class="feedback-group" data-field="' + field + '">' +
           '<div class="fg-label">' + label + '</div>' +
           '<div class="choice-row">' + FEEDBACK_CHOICES[field].map(function (c, ci) {
-            return '<span class="choice-pill' + (ci === (field === "completion" ? 0 : field === "technique_quality" ? 0 : 1) ? " selected" : "") + '" data-value="' + c[0] + '">' + c[1] + '</span>';
+            // Sélection par défaut à l'index 1 ("bien calibré"/"propre"/"bien")
+            // pour les 3 champs : le milieu de chaque triplet est l'option
+            // neutre pour perceived_difficulty et load_fit ; technique_quality
+            // reste à l'index 0 ("Propre") qui est déjà son option neutre/positive.
+            return '<span class="choice-pill' + (ci === (field === "technique_quality" ? 0 : 1) ? " selected" : "") + '" data-value="' + c[0] + '">' + c[1] + '</span>';
           }).join("") + '</div></div>';
       }).join("") +
       '<div class="toggle-row"><span>Douleur ressentie</span><label class="switch"><input type="checkbox" data-field="pain_flag"><span class="track"></span></label></div>' +
@@ -3468,7 +3659,7 @@ function attachFeedbackEvents(session) {
     submit.disabled = true; submit.textContent = "Enregistrement…";
     var answers = [];
     document.querySelectorAll(".feedback-block").forEach(function (block) {
-      var a = { perceived_difficulty: "well_calibrated", technique_quality: "clean", completion: "complete", pain_flag: false };
+      var a = { perceived_difficulty: "well_calibrated", technique_quality: "clean", load_fit: "good", pain_flag: false };
       block.querySelectorAll(".feedback-group").forEach(function (group) {
         var field = group.dataset.field;
         var sel = group.querySelector(".choice-pill.selected");
@@ -3623,7 +3814,7 @@ function renderSessionDetail(s) {
       html += '<div class="ex-flags">' +
         '<span class="chip neutral">Ressenti : ' + esc(feedbackChoiceLabel("perceived_difficulty", fr.perceived_difficulty)) + '</span> ' +
         '<span class="chip neutral">Technique : ' + esc(feedbackChoiceLabel("technique_quality", fr.technique_quality)) + '</span> ' +
-        '<span class="chip neutral">Réalisation : ' + esc(feedbackChoiceLabel("completion", fr.completion)) + '</span>' +
+        '<span class="chip neutral">' + esc(loadFitOrLegacyLabel(fr).label) + ' : ' + esc(loadFitOrLegacyLabel(fr).value) + '</span>' +
         (fr.pain_flag ? ' <span class="chip danger">Douleur signalée</span>' : '') +
         '</div>';
       html += '<div class="ex-notes"><span class="chip ' + lbl[1] + '">' + esc(lbl[0]) + '</span> ' + esc(fr.reason) + '</div>';
