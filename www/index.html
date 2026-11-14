@@ -884,11 +884,12 @@ function applyMovementFamilyFeedback(movementFamilyProfile, exerciseId, loadFit,
 // trop peu fiable (un seul retour isolé) pour influencer la sélection de
 // charge -- voir selectRackEntryForExercise (biais "neutral" uniquement).
 var MOVEMENT_FAMILY_MIN_SAMPLES = 2;
-// Amplitude maximale de l'ajustement de référence : un score plafond
-// (-1/+1, point faible/fort avéré) décale la référence de ±20%. Valeur de
-// départ raisonnable (jamais testée en conditions réelles) -- à affiner
-// si l'usage montre qu'elle est trop ou trop peu sensible.
-var MOVEMENT_FAMILY_REF_ADJUST_FACTOR = 0.2;
+// (Ancienne constante MOVEMENT_FAMILY_REF_ADJUST_FACTOR = 0.2 supprimée :
+// elle plafonnait l'ajustement à ±20% d'une référence fixe par niveau,
+// empêchant structurellement d'atteindre les poids les plus lourds
+// réellement présents dans le rack de l'utilisateur, même après de
+// nombreux retours "trop légère" -- voir selectRackEntryForExercise, qui
+// interpole désormais directement vers les extrêmes réels du rack.)
 
 /* ============================================================
    RACK MULTI-POIDS (demande explicite : "ajoute la possibilité de
@@ -1063,26 +1064,45 @@ function selectRackEntryForExercise(ex, p, level) {
     pick = ascending[0];
   } else {
     var ref = KETTLEBELL_LEVEL_REFERENCE_KG[level] || 16;
+    var underCeiling = ascending.filter(function (r) { return passesCeiling(r.weightKg); });
+    var pool = underCeiling.length ? underCeiling : ascending;
     // Profil de force/faiblesse par famille de mouvement (demande
     // explicite : "établis un profil de force et faiblesse... pour mieux
     // estimer les charges adéquates d'un exercice à l'autre") : décale la
-    // référence "neutre" selon le score accumulé pour la famille de CET
+    // cible "neutre" selon le score accumulé pour la famille de CET
     // exercice -- point faible (score négatif, trop souvent "trop lourde")
-    // -> référence plus basse ; point fort (positif, trop souvent "trop
-    // légère") -> référence plus haute. Seuil MOVEMENT_FAMILY_MIN_SAMPLES
-    // avant d'appliquer quoi que ce soit (un seul retour isolé ne suffit
-    // pas). N'affecte QUE ce biais neutre : les biais heavy/light
-    // ci-dessus restent "le plus lourd/léger possédé sous le plafond", déjà
-    // la bonne réponse par nature du mouvement (voir rackBiasForExercise),
-    // sans ambiguïté à trancher par un score agrégé.
+    // -> cible plus basse ; point fort (positif, trop souvent "trop
+    // légère") -> cible plus haute. Seuil MOVEMENT_FAMILY_MIN_SAMPLES avant
+    // d'appliquer quoi que ce soit (un seul retour isolé ne suffit pas).
+    // N'affecte QUE ce biais neutre : les biais heavy/light ci-dessus
+    // restent "le plus lourd/léger possédé sous le plafond", déjà la bonne
+    // réponse par nature du mouvement (voir rackBiasForExercise), sans
+    // ambiguïté à trancher par un score agrégé.
+    //
+    // Interpolation vers les EXTRÊMES RÉELS DU RACK (et non plus un
+    // pourcentage fixe de la référence de niveau) : bug remonté par
+    // l'utilisateur ("malgré pleins de retour les charges reste
+    // ridiculement petite... le ktb de 30kg reste inutilisé malgré mes
+    // retours et mon niveau avancé"). L'ancienne formule
+    // ref*(1+0.2*score) ne pouvait JAMAIS dépasser ref*1.2 (score bornné
+    // dans [-1,1] par la moyenne glissante d'applyMovementFamilyFeedback),
+    // donc ref=20 (avancé) plafonnait à 24kg quel que soit le volume de
+    // retours "trop légère" -- un kettlebell de 30kg ne pouvait alors
+    // JAMAIS être choisi par ce mécanisme. Score saturé à +1 -> cible =
+    // le poids le plus lourd RÉELLEMENT disponible dans le rack (sous
+    // plafond) ; score saturé à -1 -> cible = le plus léger. Score=0 ou
+    // pas encore assez d'échantillons -> cible = la référence de niveau,
+    // comportement strictement inchangé.
     var family = movementFamilyForExercise(ex);
     var famProfile = family && p.movementFamilyProfile && p.movementFamilyProfile[family];
+    var target = ref;
     if (famProfile && famProfile.samples >= MOVEMENT_FAMILY_MIN_SAMPLES) {
-      ref = ref * (1 + MOVEMENT_FAMILY_REF_ADJUST_FACTOR * famProfile.score);
+      var lightestInPool = pool[0].weightKg;
+      var heaviestInPool = pool[pool.length - 1].weightKg;
+      var score = famProfile.score;
+      target = score >= 0 ? (ref + score * (heaviestInPool - ref)) : (ref + score * (ref - lightestInPool));
     }
-    var underCeiling = ascending.filter(function (r) { return passesCeiling(r.weightKg); });
-    var pool = underCeiling.length ? underCeiling : ascending;
-    pick = pool.slice().sort(function (a, b) { return Math.abs(a.weightKg - ref) - Math.abs(b.weightKg - ref); })[0];
+    pick = pool.slice().sort(function (a, b) { return Math.abs(a.weightKg - target) - Math.abs(b.weightKg - target); })[0];
   }
   return { weightKg: pick.weightKg, count: needsTwo ? 2 : (pick.count || 1), equipmentType: pick.equipmentType || "kettlebell" };
 }
