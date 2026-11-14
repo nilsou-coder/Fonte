@@ -1018,9 +1018,32 @@ function rackBiasForExercise(ex, level) {
    l'equipmentType de l'entrée du rack choisie (pas seulement weightKg/
    count), pour affichage et pour le nom d'exercice (voir
    adjustEquipmentWording dans generateWorkout). */
+/* Fusionne le poids "classique" (champs kettlebellWeightKg/kettlebellCount/
+   equipmentType, seuls déterminants quand le rack est désactivé) avec la
+   liste explicite du rack -- correctif d'un bug remonté par l'utilisateur
+   ("quand le mode rack est activé l'app ne prend en compte que le multi
+   rack et oublie le kettlebell ou haltère dans le profil au-dessus du
+   mode rack en mode classique") : le commentaire d'origine de ce module
+   annonçait déjà un "mode ADDITIONNEL", mais l'implémentation ignorait en
+   réalité totalement kettlebellWeightKg/kettlebellCount dès qu'une seule
+   ligne de rack existait -- un poids déclaré UNIQUEMENT via le champ
+   classique (jamais dupliqué manuellement dans la liste du rack) restait
+   alors invisible pour toute sélection de charge, même si le champ reste
+   affiché et modifiable dans le formulaire. Confirmé explicitement par
+   l'utilisateur : le champ classique doit TOUJOURS compter en plus de la
+   liste du rack (comportement additif), jamais remplacé par elle. N'ajoute
+   rien si kettlebellCount vaut 0 (poids classique explicitement "non
+   possédé" -- ex. profil migré entièrement vers le rack). */
+function effectiveRackList(p) {
+  var rack = Array.isArray(p.kettlebellRack) ? p.kettlebellRack : [];
+  if (!(p.kettlebellCount > 0) || !(p.kettlebellWeightKg > 0)) return rack;
+  var classic = { weightKg: p.kettlebellWeightKg, count: p.kettlebellCount, equipmentType: p.equipmentType || "kettlebell" };
+  return rack.concat([classic]);
+}
+
 function selectRackEntryForExercise(ex, p, level) {
-  var rack = p.kettlebellRack;
-  if (!rack || !rack.length) return null;
+  var rack = effectiveRackList(p);
+  if (!rack.length) return null;
   var req = ex.equipment_requirements || [];
   var needsTwo = req.indexOf("kettlebell:2") !== -1 || ex.catalog_status === "conditional_two_kettlebells";
   // Type d'implément par entrée (demande explicite : "indiqué s'il s'agit
@@ -1143,13 +1166,16 @@ function effectiveKbProfile(ex, p, level) {
    désactivé/absent) : comportement strictement inchangé. */
 function hasAnyKettlebellEquipment(p) {
   if (p.kettlebellRackEnabled && Array.isArray(p.kettlebellRack) && p.kettlebellRack.length) {
-    return p.kettlebellRack.some(function (r) { return r && r.weightKg > 0 && (r.count || 0) >= 1; });
+    // effectiveRackList fusionne le poids classique (voir plus haut) --
+    // sans ça, un profil n'ayant QUE le poids classique (jamais dupliqué
+    // dans la liste du rack) serait vu à tort comme "aucun équipement".
+    return effectiveRackList(p).some(function (r) { return r && r.weightKg > 0 && (r.count || 0) >= 1; });
   }
   return (p.kettlebellCount || 0) >= 1;
 }
 function hasTwoOfAnyKettlebellWeight(p) {
   if (p.kettlebellRackEnabled && Array.isArray(p.kettlebellRack) && p.kettlebellRack.length) {
-    return p.kettlebellRack.some(function (r) { return r && r.weightKg > 0 && (r.count || 0) >= 2; });
+    return effectiveRackList(p).some(function (r) { return r && r.weightKg > 0 && (r.count || 0) >= 2; });
   }
   return (p.kettlebellCount || 0) >= 2;
 }
