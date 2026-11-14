@@ -949,8 +949,61 @@ function rackBiasForExercise(ex, level) {
   if (!pres || !pres.unit || TIME_UNITS.has(pres.unit)) return "neutral";
   var lo = pres.range && pres.range[0];
   if (lo == null) return "neutral";
-  if (lo <= 6) return "heavy";
-  if (lo >= 10) return "light";
+
+  /* CORRECTIF ANOMALIE SIGNALÉE #2 (demande explicite : "il me propose des
+     soulevé de terre sumo avec des haltères de 5kg alors qu'il y a un ktb de
+     30kg disponible... malgré les retours sur plusieurs séances"). Le seuil
+     "lo<=6 -> heavy / lo>=10 -> light" sur le seul nombre de répétitions
+     prescrites s'est révélé insuffisant pour TOUTE famille de mouvement
+     composé -- validé en confrontant l'ancien verdict à des cas concrets
+     tranchés explicitement par l'utilisateur (profil force/technique avancé
+     sauf mention contraire) :
+       - soulevé de terre sumo, 15kg/30kg -> 30kg (le plus lourd), alors que
+         l'ancien seuil (10-12 reps à son niveau minimum) donnait "light"
+         (toujours le plus léger) ;
+       - fente chargée, 16kg/26kg -> 26kg (le plus lourd), même anomalie ;
+       - floor press à 2 ktb, 16kg/28kg -> 16kg (le plus proche d'une
+         référence de niveau), alors que l'ancien seuil (4-5 reps à son
+         niveau minimum) donnait "heavy" (toujours le plus lourd) ;
+       - rowing à 2 ktb, 18kg/32kg -> 18kg (idem, proche de la référence) ;
+       - squat avant à la kettlebell, 18kg/32kg -> 18kg (idem) ;
+       - élévation latérale (isolation), 6kg/18kg -> 6kg (le plus léger,
+         seul cas où le seuil "beaucoup de reps -> léger" reste vrai) ;
+       - swing à deux mains : "commence léger puis ajuste selon le retour"
+         -- exactement le comportement "neutral" + profil de force/
+         faiblesse par famille (voir plus bas), jamais un verdict figé.
+     Et la règle de principe confirmée explicitement par l'utilisateur pour
+     tout mouvement composé (pas une isolation) : "le plus proche d'une
+     référence qui s'ajuste avec mes retours" -- jamais "toujours le plus
+     lourd", quel que soit le nombre de répétitions prescrites.
+     Le verdict dépend donc désormais de la FAMILLE de mouvement
+     (movementFamilyForExercise), jamais du nombre de répétitions seul en
+     dehors des deux familles d'isolation :
+       - push_isolation / pull_isolation (élévations, curls...) : le seul
+         cas où "beaucoup de reps -> léger" reste un signal fiable, une
+         isolation restant par nature à charge légère (voir le commentaire
+         de movementFamilyForExercise plus haut) -- conserve donc l'ancien
+         seuil sur ces deux familles seulement.
+       - hinge / lunge (soulevé de terre, fente...) : mouvements de force
+         quasi-maximale par nature (confirmé explicitement ci-dessus,
+         deux cas concrets) -- toujours "heavy" (le plus lourd disponible
+         sous le plafond de sécurité), quel que soit le nombre de
+         répétitions prescrites.
+       - toute autre famille composée (squat, poussée/tirage vertical ou
+         horizontal, portage, tronc...) : toujours "neutral" (le plus
+         proche de la référence du niveau, ajusté par le score de famille
+         accumulé -- voir selectRackEntryForExercise) -- plus aucun verdict
+         "heavy" figé à partir du seul nombre de répétitions prescrites pour
+         ces familles, ce qui règle au passage le même effet de seuil pour
+         n'importe quel autre mouvement composé mal classé, pas seulement
+         celui signalé. */
+  var family = movementFamilyForExercise(ex);
+  if (family === "push_isolation" || family === "pull_isolation") {
+    if (lo <= 6) return "heavy";
+    if (lo >= 10) return "light";
+    return "neutral";
+  }
+  if (family === "hinge" || family === "lunge") return "heavy";
   return "neutral";
 }
 
