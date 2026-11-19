@@ -28,6 +28,9 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Vérifier le code Fonte Ops
+        run: node ../tests/smoke.js
+
       - name: Installer les dépendances npm
         run: npm install
 

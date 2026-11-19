@@ -33,6 +33,9 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
+      - name: Vérifier le code Fonte Ops
+        run: npm test
+
       - name: Installer les dépendances npm
         run: npm install
 
