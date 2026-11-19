@@ -567,12 +567,12 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/one-arm-single-leg-kettlebell-romanian-deadlift-start.webp"
+          "position": "Start",
+          "url": "https://exercise-dataset.com/images/flat/kettlebell-kickstand-deadlift-start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/one-arm-single-leg-kettlebell-romanian-deadlift-peak.webp"
+          "position": "Peak",
+          "url": "https://exercise-dataset.com/images/flat/kettlebell-kickstand-deadlift-peak.webp"
         }
       ],
       "media_source": "RepDB (repdb.co) — exercise-dataset.com",
@@ -631,17 +631,17 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/one-arm-kettlebell-floor-glute-bridge-press-start.webp"
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/glute-bridge/start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/one-arm-kettlebell-floor-glute-bridge-press-peak.webp"
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/glute-bridge/end.webp"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "single_leg_glute_bridge": {
       "media_type": "image_pair",
@@ -727,12 +727,12 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/banded-push-up-start.webp"
+          "position": "Start",
+          "url": "https://exercise-dataset.com/images/flat/push-up-start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/banded-push-up-peak.webp"
+          "position": "Peak",
+          "url": "https://exercise-dataset.com/images/flat/push-up-peak.webp"
         }
       ],
       "media_source": "RepDB (repdb.co) — exercise-dataset.com",
@@ -1779,22 +1779,6 @@ var FONTE_MEDIA_CONFIG = {
       "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
       "attribution_required": true
     },
-    "trx_hip_bridge": {
-      "media_type": "image_pair",
-      "media_url": [
-        {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/stability-ball-hip-bridge-start.webp"
-        },
-        {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/stability-ball-hip-bridge-peak.webp"
-        }
-      ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
-    },
     "trx_plank": {
       "media_type": "image",
       "media_url": [
@@ -1919,12 +1903,12 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/banded-push-up-start.webp"
+          "position": "Start",
+          "url": "https://exercise-dataset.com/images/flat/push-up-start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/banded-push-up-peak.webp"
+          "position": "Peak",
+          "url": "https://exercise-dataset.com/images/flat/push-up-peak.webp"
         }
       ],
       "media_source": "RepDB (repdb.co) — exercise-dataset.com",
@@ -1935,17 +1919,17 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/banded-push-up-start.webp"
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/knee-push-up/start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/banded-push-up-peak.webp"
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/knee-push-up/end.webp"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "up_down_plank": {
       "media_type": "image_pair",
@@ -1979,12 +1963,12 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/double-kettlebell-clean-and-press-start.webp"
+          "position": "Start",
+          "url": "https://exercise-dataset.com/images/flat/lateral-raise-start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/double-kettlebell-clean-and-press-peak.webp"
+          "position": "Peak",
+          "url": "https://exercise-dataset.com/images/flat/lateral-raise-peak.webp"
         }
       ],
       "media_source": "RepDB (repdb.co) — exercise-dataset.com",
@@ -2008,16 +1992,20 @@ var FONTE_MEDIA_CONFIG = {
       "attribution_required": true
     },
     "dumbbell_front_raise_two_hands": {
-      "media_type": "image",
+      "media_type": "image_pair",
       "media_url": [
         {
-          "position": null,
-          "url": "https://exercise-dataset.com/images/flat/double-kettlebell-overhead-carry-main.webp"
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/front-raises/start.webp"
+        },
+        {
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/front-raises/end.webp"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "dumbbell_standing_shoulder_press": {
       "media_type": "image_pair",
@@ -2052,38 +2040,6 @@ var FONTE_MEDIA_CONFIG = {
       "attribution_required": true
     },
     "kb_floor_press_bridge": {
-      "media_type": "image_pair",
-      "media_url": [
-        {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/one-arm-kettlebell-floor-glute-bridge-press-start.webp"
-        },
-        {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/one-arm-kettlebell-floor-glute-bridge-press-peak.webp"
-        }
-      ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
-    },
-    "goblet_floor_press_bridge": {
-      "media_type": "image_pair",
-      "media_url": [
-        {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/one-arm-kettlebell-floor-glute-bridge-press-start.webp"
-        },
-        {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/one-arm-kettlebell-floor-glute-bridge-press-peak.webp"
-        }
-      ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
-    },
-    "double_kb_floor_press_bridge": {
       "media_type": "image_pair",
       "media_url": [
         {
@@ -2180,11 +2136,15 @@ var FONTE_MEDIA_CONFIG = {
       "attribution_required": false
     },
     "single_leg_sit_to_stand": {
-      "media_type": "image",
+      "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Main",
-          "url": "https://exercise-dataset.com/images/flat/supported-single-leg-stand-main.webp"
+          "position": "Start",
+          "url": "https://exercise-dataset.com/images/flat/single-leg-box-squat-start.webp"
+        },
+        {
+          "position": "Peak",
+          "url": "https://exercise-dataset.com/images/flat/single-leg-box-squat-peak.webp"
         }
       ],
       "media_source": "RepDB (repdb.co) — exercise-dataset.com",
