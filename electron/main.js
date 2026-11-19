@@ -6,6 +6,9 @@
 // — aucun service, aucun compte, aucun coût.
 const { app, BrowserWindow } = require("electron");
 const path = require("path");
+const { initAutoUpdate } = require("./updater");
+
+let mainWindow = null;
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -22,10 +25,17 @@ function createWindow() {
     }
   });
   win.loadFile(path.join(__dirname, "www", "index.html"));
+  mainWindow = win;
+  win.on("closed", () => {
+    if (mainWindow === win) mainWindow = null;
+  });
 }
 
 app.whenReady().then(() => {
   createWindow();
+  // Mise à jour en place : jamais besoin de désinstaller puis réinstaller
+  // (voir updater.js pour le détail selon la plateforme).
+  initAutoUpdate(() => mainWindow);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

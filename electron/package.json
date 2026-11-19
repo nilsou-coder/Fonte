@@ -10,7 +10,12 @@
     "start": "electron .",
     "dist:linux": "electron-builder --linux AppImage",
     "dist:win": "electron-builder --win nsis",
-    "dist:all": "electron-builder --linux AppImage --win nsis"
+    "dist:mac": "electron-builder --mac dmg",
+    "dist:all": "electron-builder --linux AppImage --win nsis --mac dmg",
+    "release": "electron-builder --win nsis --mac dmg --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -24,7 +29,15 @@
     },
     "files": [
       "main.js",
+      "updater.js",
       "www/**/*"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "nilsou-coder",
+        "repo": "Fonte"
+      }
     ],
     "mac": {
       "target": ["dmg"],

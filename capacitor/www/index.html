@@ -5093,6 +5093,75 @@ async function switchActiveProfile(id) {
   render();
 }
 
+/* --- Mise à jour en place : Android (APK hors Play Store) ---------------
+   Ne fait RIEN sur web/Electron/iOS (vérifié avant tout appel réseau) :
+   l'app de bureau a son propre mécanisme (voir electron/updater.js). Sur
+   Android, l'app est distribuée en .apk directement (pas de Play Store),
+   donc Android ne propose aucune mise à jour automatique par lui-même —
+   ce bloc vérifie GitHub Releases et, si une version plus récente existe,
+   délègue le téléchargement + l'installation au plugin natif ApkUpdater
+   (voir android_update/ApkUpdaterPlugin.kt, à intégrer manuellement dans
+   le projet Android une fois `npx cap add android` exécuté : voir
+   android_update/INSTRUCTIONS.md). Installer par-dessus l'app déjà en place
+   (même applicationId + même signature + versionCode supérieur) est ce qui
+   évite la désinstallation : Android traite alors ceci comme une mise à
+   jour normale et conserve les données existantes. */
+var FONTE_APP_VERSION = "1.0.0"; // à incrémenter à chaque version publiée, en phase avec versionName (android/app/build.gradle) et package.json
+var FONTE_GITHUB_OWNER = "nilsou-coder";
+var FONTE_GITHUB_REPO = "Fonte";
+
+function checkAndroidApkUpdate() {
+  try {
+    var Cap = (typeof window !== "undefined") ? window.Capacitor : null;
+    var isAndroidNative = !!(Cap && typeof Cap.getPlatform === "function" && Cap.getPlatform() === "android");
+    if (!isAndroidNative) return;
+    var ApkUpdater = Cap.Plugins && Cap.Plugins.ApkUpdater;
+    if (!ApkUpdater) return; // plugin pas encore intégré côté natif : on ne casse rien, on ignore simplement
+
+    fetch("https://api.github.com/repos/" + FONTE_GITHUB_OWNER + "/" + FONTE_GITHUB_REPO + "/releases/latest")
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (release) {
+        if (!release) return;
+        var latestTag = String(release.tag_name || "").replace(/^v/, "");
+        if (!latestTag || !isNewerVersion(latestTag, FONTE_APP_VERSION)) return;
+        var apkAsset = (release.assets || []).find(function (a) { return /\.apk$/i.test(a.name); });
+        if (!apkAsset) return;
+
+        var accepted = window.confirm(
+          "Fonte " + latestTag + " est disponible (vous avez " + FONTE_APP_VERSION + ").\n\n" +
+          "Télécharger et installer maintenant ? Vos séances et votre historique sont conservés."
+        );
+        if (!accepted) return;
+
+        ApkUpdater.canRequestInstall().then(function (r) {
+          if (!r || !r.granted) {
+            window.alert("Android demande d'autoriser Fonte à installer des mises à jour. L'écran d'autorisation va s'ouvrir ; relancez la mise à jour ensuite.");
+            ApkUpdater.requestInstallPermission();
+            return;
+          }
+          return ApkUpdater.downloadAndInstall({ url: apkAsset.browser_download_url });
+        }).catch(function (err) {
+          console.error("Mise à jour Android échouée :", err);
+          window.alert("La mise à jour automatique a échoué. Vous pouvez installer la nouvelle version manuellement depuis la page des releases GitHub.");
+        });
+      })
+      .catch(function (err) { console.error("Vérification de mise à jour Android impossible :", err); });
+  } catch (e) {
+    console.error("checkAndroidApkUpdate :", e);
+  }
+}
+
+function isNewerVersion(a, b) {
+  var pa = a.split(".").map(function (n) { return parseInt(n, 10) || 0; });
+  var pb = b.split(".").map(function (n) { return parseInt(n, 10) || 0; });
+  for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+    var diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff > 0) return true;
+    if (diff < 0) return false;
+  }
+  return false;
+}
+
 /* Tout ce bloc touche le DOM / l'environnement Claude : ne s'exécute
    jamais sous Node (utilisé uniquement pour tester le moteur pur). */
 if (typeof document !== "undefined") {
@@ -5110,7 +5179,11 @@ if (typeof document !== "undefined") {
   // (Bug corrigé : cet appel était auparavant sauté hors de Claude, d'où le
   // message "stockage non disponible" dans l'app Android/PC.)
   init();
+  // Mise à jour en place (Android, APK distribué hors Play Store) : jamais
+  // bloquant pour le démarrage, voir checkAndroidApkUpdate() plus bas.
+  checkAndroidApkUpdate();
 }
+
 </script>
 </body>
 </html>

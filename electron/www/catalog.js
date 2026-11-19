@@ -581,7 +581,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Monter haut, marquer une courte pause, descendre sous contrôle; amplitude sans rebond.",
+    "coaching_notes": "Debout, kettlebell tenue en goblet si vous ajoutez du lest (optionnel) ; monter haut sur la pointe des pieds, marquer une courte pause, descendre sous contrôle ; amplitude complète, sans rebond.",
     "safety_flags": [
       "eviter_les_rebonds"
     ],
@@ -664,7 +664,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Utiliser un appui pour l'équilibre si nécessaire; éviter les rebonds.",
+    "coaching_notes": "Debout en appui sur une jambe, main posée sur un support stable si besoin d'équilibre ; monter haut sur la pointe du pied, descendre sous contrôle ; amplitude complète, sans rebond.",
     "safety_flags": [
       "support_stable",
       "amplitude_confortable"
@@ -4188,7 +4188,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Rotation contrôlée coordonnée avec le bassin et les hanches; ne pas vriller uniquement les lombaires.",
+    "coaching_notes": "Debout, pieds largeur d'épaules, kettlebell tenue à deux mains ; partir en diagonale haute d'un côté du corps et amener la cloche en diagonale basse de l'autre côté ; rotation contrôlée coordonnée avec le bassin et les hanches, ne pas vriller uniquement les lombaires.",
     "safety_flags": [
       "charge_legere_et_controlee",
       "pas_de_rotation_forcee_lombaire"
@@ -4271,7 +4271,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Inclinaison latérale lente; épaules et bassin restent orientés vers l'avant; éviter l'élan.",
+    "coaching_notes": "Debout, kettlebell tenue d'une seule main le long de la cuisse, l'autre main libre ou posée sur la hanche ; inclinaison latérale lente du buste vers le bas puis remontée ; épaules et bassin restent orientés vers l'avant, éviter l'élan.",
     "safety_flags": [
       "amplitude_sans_douleur",
       "pas_de_rotation_ou_d_elan"
@@ -4860,7 +4860,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Descendre d'un côté en gardant le talon opposé au sol si la mobilité le permet, remonter en poussant la hanche.",
+    "coaching_notes": "Position debout, pieds largement écartés, pointes légèrement tournées vers l'extérieur ; descendre d'un côté en gardant le talon opposé au sol si la mobilité le permet, remonter en poussant la hanche.",
     "safety_flags": [
       "amplitude_selon_mobilite_sans_douleur",
       "talon_peut_se_lever_si_necessaire"
@@ -5682,7 +5682,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Même charnière que le swing, mais la cloche est tirée jusqu'à hauteur de poitrine/clavicule par le coude, sans la retourner au rack. Pont technique entre le swing et le clean.",
+    "coaching_notes": "Debout, pieds largeur des hanches ; même charnière que le swing, mais la cloche est tirée jusqu'à hauteur de poitrine/clavicule par le coude, sans la retourner au rack. Pont technique entre le swing et le clean.",
     "safety_flags": [
       "zone_de_swing_degagee",
       "coude_qui_mene_pas_le_poignet"
@@ -6257,7 +6257,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Genoux à peine fléchis, charnière de hanche pure sans plier davantage les genoux ; régression technique plus douce que kb_deadlift pour travailler le mouvement de hanche.",
+    "coaching_notes": "Debout, pieds largeur des hanches, kettlebell tenue en rack ou en goblet contre la poitrine (optionnelle) ; genoux à peine fléchis, charnière de hanche pure sans plier davantage les genoux ; régression technique plus douce que kb_deadlift pour travailler le mouvement de hanche.",
     "safety_flags": [
       "colonne_neutre",
       "amplitude_limitee_par_la_mobilite_des_ischios"
@@ -6420,7 +6420,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Une kettlebell sert de poignée sous chaque main (ou une seule, mains décalées) pour descendre plus bas que le sol ne le permet. La cloche n'est pas une charge ici, juste un support : le poids du corps reste la seule résistance.",
+    "coaching_notes": "Position de pompe ; une kettlebell sert de poignée sous chaque main (ou une seule, mains décalées) pour descendre plus bas que le sol ne le permet. La cloche n'est pas une charge ici, juste un support : le poids du corps reste la seule résistance.",
     "safety_flags": [
       "kettlebells_stables_et_non_roulantes",
       "amplitude_sans_douleur_d_epaule"
@@ -6582,7 +6582,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "La cloche est tenue à l'envers, base vers le haut, maintenue en équilibre par la seule tension du grip pendant toute la presse.",
+    "coaching_notes": "Debout ou à genoux, kettlebell tenue à l'envers à hauteur d'épaule, base vers le haut ; presser au-dessus de la tête en maintenant l'équilibre par la seule tension du grip pendant toute la presse.",
     "safety_flags": [
       "charge_nettement_plus_legere_que_le_strict_press",
       "s_arreter_si_la_cloche_bascule",
@@ -6828,7 +6828,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Une main sur la poignée de la kettlebell, l'autre au sol ; alterner le côté surélevé. La cloche sert d'appui instable, pas de charge.",
+    "coaching_notes": "Position de pompe, une main sur la poignée de la kettlebell, l'autre au sol ; alterner le côté surélevé. La cloche sert d'appui instable, pas de charge.",
     "safety_flags": [
       "kettlebell_stable_et_non_roulante",
       "poignets_confortables"
@@ -9573,7 +9573,7 @@ const EXERCISE_CATALOG = [
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
     "feedback_axis": "reps_and_time",
-    "coaching_notes": "Enchaîner un hip bridge puis, bassin toujours haut, ramener les talons vers les fessiers (leg curl) avant de les retendre ; mouvement continu, bassin stable.",
+    "coaching_notes": "Allongé sur le dos, talons dans les sangles TRX suspendues ; enchaîner un hip bridge puis, bassin toujours haut, ramener les talons vers les fessiers (leg curl) avant de les retendre ; mouvement continu, bassin stable.",
     "safety_flags": [
       "ne pas laisser le bassin redescendre entre les deux mouvements"
     ],
