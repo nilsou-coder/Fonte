@@ -55,3 +55,26 @@ jobs:
           name: fonte-android-debug-apk
           path: capacitor/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+        continue-on-error: true
+        # continue-on-error : le quota de stockage des "artifacts" GitHub
+        # Actions se recalcule toutes les 6-12h (pas en temps réel), donc
+        # même après nettoyage des anciens artefacts, cet upload peut encore
+        # échouer pendant ce délai. L'étape suivante (release GitHub) ne
+        # partage pas ce quota et constitue le moyen fiable de récupérer
+        # l'APK — on ne bloque donc pas le job pour ce doublon de confort.
+
+      - name: Publier/mettre à jour la release "android-debug-latest" avec l'APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK_PATH=$(ls capacitor/android/app/build/outputs/apk/debug/*.apk | head -1)
+          cp "$APK_PATH" "./Fonte-debug.apk"
+          if gh release view android-debug-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload android-debug-latest "./Fonte-debug.apk" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create android-debug-latest "./Fonte-debug.apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Fonte Android — dernier build de test (non signé)" \
+              --notes "APK debug généré automatiquement à chaque build — pour test uniquement, pas pour la mise à jour en place (clé de signature instable). Mis à jour à chaque exécution de ce workflow." \
+              --prerelease
+          fi
