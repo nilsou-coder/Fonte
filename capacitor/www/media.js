@@ -440,16 +440,16 @@ var FONTE_MEDIA_CONFIG = {
       "media_url": [
         {
           "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-pistol-squat-start.webp"
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Goblet_Squat/0.jpg"
         },
         {
           "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-pistol-squat-peak.webp"
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Goblet_Squat/1.jpg"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "free-exercise-db (yuhonas, GitHub) — Unlicense",
+      "license_status": "Unlicense — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "front_rack_squat": {
       "media_type": "image_pair",
@@ -551,17 +551,17 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-deadlift-start.webp"
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/kettlebell-romanian-deadlift/start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-deadlift-peak.webp"
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/kettlebell-romanian-deadlift/end.webp"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "b_stance_rdl": {
       "media_type": "image_pair",
@@ -599,12 +599,12 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-swing-clean-start.webp"
+          "position": "Start",
+          "url": "https://exercise-dataset.com/images/flat/kettlebell-swing-start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-swing-clean-peak.webp"
+          "position": "Peak",
+          "url": "https://exercise-dataset.com/images/flat/kettlebell-swing-peak.webp"
         }
       ],
       "media_source": "RepDB (repdb.co) — exercise-dataset.com",
@@ -664,16 +664,16 @@ var FONTE_MEDIA_CONFIG = {
       "media_url": [
         {
           "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/double-kettlebell-clean-start.webp"
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/One-Arm_Kettlebell_Clean/0.jpg"
         },
         {
           "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/double-kettlebell-clean-peak.webp"
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/One-Arm_Kettlebell_Clean/1.jpg"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "free-exercise-db (yuhonas, GitHub) — Unlicense",
+      "license_status": "Unlicense — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "wall_pushup": {
       "media_type": "image_pair",
@@ -807,17 +807,17 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/pike-push-ups-start.webp"
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/pike-push-up/start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/pike-push-ups-peak.webp"
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/pike-push-up/end.webp"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "push_press": {
       "media_type": "image_pair",
@@ -979,13 +979,13 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image",
       "media_url": [
         {
-          "position": null,
-          "url": "https://exercise-dataset.com/images/flat/single-arm-plank-main.webp"
+          "position": "Hold",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/plank/hold.webp"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "side_plank": {
       "media_type": "image",
@@ -1060,16 +1060,20 @@ var FONTE_MEDIA_CONFIG = {
       "attribution_required": true
     },
     "plank_shoulder_tap": {
-      "media_type": "image",
+      "media_type": "image_pair",
       "media_url": [
         {
-          "position": null,
-          "url": "https://exercise-dataset.com/images/flat/single-arm-plank-main.webp"
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/plank-shoulder-tap/start.webp"
+        },
+        {
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/plank-shoulder-tap/end.webp"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "hanging_knee_raise": {
       "media_type": "image_pair",
@@ -1187,12 +1191,12 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-sumo-deadlift-start.webp"
+          "position": "Start",
+          "url": "https://exercise-dataset.com/images/flat/goblet-squat-start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-sumo-deadlift-peak.webp"
+          "position": "Peak",
+          "url": "https://exercise-dataset.com/images/flat/goblet-squat-peak.webp"
         }
       ],
       "media_source": "RepDB (repdb.co) — exercise-dataset.com",
@@ -1264,16 +1268,16 @@ var FONTE_MEDIA_CONFIG = {
       "media_url": [
         {
           "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/double-kettlebell-swing-snatch-start.webp"
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/One-Arm_Kettlebell_Snatch/0.jpg"
         },
         {
           "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/double-kettlebell-swing-snatch-peak.webp"
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/One-Arm_Kettlebell_Snatch/1.jpg"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "free-exercise-db (yuhonas, GitHub) — Unlicense",
+      "license_status": "Unlicense — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "single_leg_rdl_contralateral_load": {
       "media_type": "image_pair",
@@ -1639,17 +1643,21 @@ var FONTE_MEDIA_CONFIG = {
       "media_type": "image_pair",
       "media_url": [
         {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-turkish-get-ups-start.webp"
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/turkish-get-up/start.webp"
         },
         {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-turkish-get-ups-peak.webp"
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/turkish-get-up/end.webp"
+        },
+        {
+          "position": "Mid",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/turkish-get-up/mid.webp"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "overhead_carry": {
       "media_type": "image",
@@ -1907,22 +1915,6 @@ var FONTE_MEDIA_CONFIG = {
       "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
       "attribution_required": true
     },
-    "trx_t_raise": {
-      "media_type": "image_pair",
-      "media_url": [
-        {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/trx-face-pull-start.webp"
-        },
-        {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/trx-face-pull-peak.webp"
-        }
-      ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
-    },
     "trx_chest_press": {
       "media_type": "image_pair",
       "media_url": [
@@ -2020,16 +2012,20 @@ var FONTE_MEDIA_CONFIG = {
       "attribution_required": true
     },
     "up_down_plank": {
-      "media_type": "image",
+      "media_type": "image_pair",
       "media_url": [
         {
-          "position": null,
-          "url": "https://exercise-dataset.com/images/flat/ring-plank-main.webp"
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/plank-up-down/start.webp"
+        },
+        {
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/plank-up-down/end.webp"
         }
       ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
     },
     "bear_plank_shoulder_tap": {
       "media_type": "image",
@@ -2182,6 +2178,226 @@ var FONTE_MEDIA_CONFIG = {
       "media_source": "RepDB (repdb.co) — exercise-dataset.com",
       "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
       "attribution_required": true
+    },
+    "two_hand_kb_row": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Position 1",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Two-Arm_Kettlebell_Row/0.jpg"
+        },
+        {
+          "position": "Position 2",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Two-Arm_Kettlebell_Row/1.jpg"
+        }
+      ],
+      "media_source": "free-exercise-db (yuhonas, GitHub) — Unlicense",
+      "license_status": "Unlicense — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "side_plank_leg_raise": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/side-plank-leg-raise/start.webp"
+        },
+        {
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/side-plank-leg-raise/end.webp"
+        }
+      ],
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "side_plank_hip_dips": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/side-plank-hip-dip/start.webp"
+        },
+        {
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/side-plank-hip-dip/end.webp"
+        }
+      ],
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "hamstring_walkout": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/hamstring-walkout/start.webp"
+        },
+        {
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/hamstring-walkout/end.webp"
+        }
+      ],
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "single_leg_sit_to_stand": {
+      "media_type": "image",
+      "media_url": [
+        {
+          "position": "Main",
+          "url": "https://exercise-dataset.com/images/flat/supported-single-leg-stand-main.webp"
+        }
+      ],
+      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
+      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
+      "attribution_required": true
+    },
+    "bottoms_up_press": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Start",
+          "url": "https://exercise-dataset.com/images/flat/one-arm-kettlebell-bottoms-up-press-start.webp"
+        },
+        {
+          "position": "Peak",
+          "url": "https://exercise-dataset.com/images/flat/one-arm-kettlebell-bottoms-up-press-peak.webp"
+        }
+      ],
+      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
+      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
+      "attribution_required": true
+    },
+    "ballistic_row": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Position 1",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Alternating_Kettlebell_Row/0.jpg"
+        },
+        {
+          "position": "Position 2",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Alternating_Kettlebell_Row/1.jpg"
+        }
+      ],
+      "media_source": "free-exercise-db (yuhonas, GitHub) — Unlicense",
+      "license_status": "Unlicense — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "gorilla_row": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/kettlebell-row/start.webp"
+        },
+        {
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/kettlebell-row/end.webp"
+        }
+      ],
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "seesaw_press": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Position 1",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Alternating_Kettlebell_Press/0.jpg"
+        },
+        {
+          "position": "Position 2",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Alternating_Kettlebell_Press/1.jpg"
+        }
+      ],
+      "media_source": "free-exercise-db (yuhonas, GitHub) — Unlicense",
+      "license_status": "Unlicense — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "trx_lateral_lunge": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/lateral-lunge/start.webp"
+        },
+        {
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/lateral-lunge/end.webp"
+        }
+      ],
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "trx_mountain_climber": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Start",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/mountain-climbers/start.webp"
+        },
+        {
+          "position": "End",
+          "url": "https://raw.githubusercontent.com/MarvinNazari/exercise-images/2786aefa4b36a08faeca8114e0d1eb0af3ef6732/images/mountain-climbers/end.webp"
+        }
+      ],
+      "media_source": "MarvinNazari/exercise-images (GitHub) — CC0 1.0",
+      "license_status": "CC0 1.0 Universal — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "trx_hamstring_curl_hip_extension_combo": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Start",
+          "url": "https://exercise-dataset.com/images/flat/trx-hamstring-curl-start.webp"
+        },
+        {
+          "position": "Peak",
+          "url": "https://exercise-dataset.com/images/flat/trx-hamstring-curl-peak.webp"
+        }
+      ],
+      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
+      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
+      "attribution_required": true
+    },
+    "renegade_row": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Position 1",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Alternating_Renegade_Row/0.jpg"
+        },
+        {
+          "position": "Position 2",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Alternating_Renegade_Row/1.jpg"
+        }
+      ],
+      "media_source": "free-exercise-db (yuhonas, GitHub) — Unlicense",
+      "license_status": "Unlicense — domaine public, aucune attribution requise",
+      "attribution_required": false
+    },
+    "double_kb_farmers_carry": {
+      "media_type": "image_pair",
+      "media_url": [
+        {
+          "position": "Position 1",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Farmers_Walk/0.jpg"
+        },
+        {
+          "position": "Position 2",
+          "url": "https://raw.githubusercontent.com/yuhonas/free-exercise-db/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/Farmers_Walk/1.jpg"
+        }
+      ],
+      "media_source": "free-exercise-db (yuhonas, GitHub) — Unlicense",
+      "license_status": "Unlicense — domaine public, aucune attribution requise",
+      "attribution_required": false
     }
   },
   "fallback": {
