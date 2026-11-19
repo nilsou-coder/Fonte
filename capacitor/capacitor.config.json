@@ -1,6 +1,6 @@
 {
-  "appId": "app.fonte.ops",
-  "appName": "Fonte Ops",
+  "appId": "app.fonte.kettlebell",
+  "appName": "Fonte",
   "webDir": "www",
   "bundledWebRuntime": false,
   "android": {

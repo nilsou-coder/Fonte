@@ -1,7 +1,7 @@
 {
-  "name": "fonte-ops",
+  "name": "fonte",
   "version": "1.0.0",
-  "description": "Fonte Ops — préparation physique opérationnelle",
+  "description": "Fonte — séances kettlebell, application de bureau (Electron)",
   "main": "main.js",
   "author": "Nils Naccache",
   "license": "UNLICENSED",
@@ -22,8 +22,8 @@
     "electron-builder": "^25.1.8"
   },
   "build": {
-    "appId": "app.fonte.ops",
-    "productName": "Fonte Ops",
+    "appId": "app.fonte.kettlebell",
+    "productName": "Fonte",
     "directories": {
       "output": "dist"
     },
@@ -40,21 +40,15 @@
       }
     ],
     "mac": {
-      "target": [
-        "dmg"
-      ],
+      "target": ["dmg"],
       "category": "public.app-category.healthcare-fitness"
     },
     "linux": {
-      "target": [
-        "AppImage"
-      ],
+      "target": ["AppImage"],
       "category": "Utility"
     },
     "win": {
-      "target": [
-        "nsis"
-      ]
+      "target": ["nsis"]
     },
     "nsis": {
       "oneClick": false,

@@ -16,7 +16,7 @@ function createWindow() {
     height: 860,
     minWidth: 380,
     minHeight: 600,
-    title: "Fonte Ops",
+    title: "Fonte",
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,

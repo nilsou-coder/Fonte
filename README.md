@@ -1,38 +1,31 @@
-# Fonte Ops
+# Fonte — versions Android et PC
 
-Fonte Ops est une application de préparation physique et de progression, pour la préparation à une échéance (stage, sélection, objectif) ou l'entraînement au long cours.
+Ce dépôt empaquette la même application (`index.html` + `catalog.js` — le moteur de séances kettlebell, la bibliothèque, l'historique, etc.) pour l'installer en dehors de Claude :
 
-## Structure
-- `www/` : source web commune, catalogue et mode hors ligne (PWA).
-- `capacitor/` : enveloppe Android Capacitor.
-- `electron/` : enveloppe desktop Electron.
-- `tests/` : vérifications smoke du générateur de planning et des éléments de base.
+- `capacitor/` — projet Android (Capacitor). Compile en `.apk` via GitHub Actions.
+- `electron/` — projet PC (Electron). Compile en installeur Windows (`.exe`), macOS (`.dmg`) et Linux (`.AppImage`) via GitHub Actions.
+- `.github/workflows/` — les deux usines de build automatiques, gratuites, hébergées par GitHub.
 
-## Fonctions Ops
-- Modes Préparation / Progression, objectif et échéance.
-- Planning hebdomadaire selon la fréquence sélectionnée (2 à 6 séances).
-- Actions de préparation d'une séance depuis un créneau (AMRAP, intervalle ou complexe) avec le moteur Fonte.
-- Marquage des créneaux terminés, sauvegardé par semaine.
-- Check-in READY / BUILD / RECOVER et notes de sommeil/fatigue.
-- Evaluations de référence et notes.
-- Export/import JSON des paramètres Ops, des semaines et des documents IndexedDB (profils, historique, calibrations) via sauvegarde complète.
-- Arsenal, moteur de séance, catalogue, calibrations et historique existants préservés.
-- PWA avec cache hors-ligne des fichiers statiques.
+Le stockage (profils, séances, calibrations) se fait entièrement en local sur l'appareil (IndexedDB), sans aucun service tiers ni compte à créer — voir le commentaire `LocalDb` dans `index.html`.
 
-## Tests
-Depuis le dossier `capacitor/` : `npm test` (test smoke Node, sans dépendances).
+## Comment récupérer les fichiers installables
 
-## Android
-Depuis `capacitor/` :
-1. `npm install`
-2. `npx cap add android` si la plateforme n'est pas présente
-3. `npx cap sync android`
-4. `cd android && ./gradlew assembleDebug`
+1. Pousser ce dépôt sur GitHub (branche `main`).
+2. Aller dans l'onglet **Actions** du dépôt : deux workflows se déclenchent automatiquement ("Build Android APK" et "Build Desktop Installers"), ou lancer manuellement avec le bouton "Run workflow".
+3. Une fois le workflow terminé (quelques minutes), ouvrir son résumé ("Summary") : les fichiers construits apparaissent en bas, sous **Artifacts** — à télécharger.
 
-Le workflow GitHub Actions `.github/workflows/android.yml` réalise automatiquement ces étapes et publie l'APK en artefact. Il peut être déclenché manuellement ou par push sur `main`.
+## Installer sur Android
 
-## Desktop
-Depuis `electron/`, `npm install`, puis `npx electron-builder --win nsis`, `--mac dmg` ou `--linux AppImage`. Le workflow desktop GitHub Actions construit les trois plateformes.
+Télécharger `fonte-android-debug-apk` (contient le `.apk`), le transférer sur le téléphone, puis l'ouvrir pour l'installer. Android demandera d'autoriser "Installer des applications inconnues" pour l'app utilisée pour ouvrir le fichier (Fichiers, navigateur…) — à autoriser une seule fois.
 
-## Données
-Les données locales restent sur l'appareil. L'export Ops sauvegarde le plan, le check-in, les évaluations et les marqueurs hebdomadaires. L’export complet v3 inclut également les documents IndexedDB du moteur, profils, historique et calibrations.
+## Installer sur PC
+
+- **Windows** : télécharger le `.exe`, le lancer. Windows affichera probablement "Windows a protégé votre ordinateur" (SmartScreen, parce que l'app n'est pas signée par un éditeur payant) → cliquer sur **Informations complémentaires** puis **Exécuter quand même**.
+- **macOS** : télécharger le `.dmg`, l'ouvrir, glisser l'app dans Applications. macOS refusera probablement l'ouverture au premier lancement ("ne peut pas être ouverte car elle provient d'un développeur non identifié") → clic droit sur l'app → **Ouvrir**, puis confirmer.
+- **Linux** : télécharger le `.AppImage`, le rendre exécutable (`chmod +x`), puis le lancer directement.
+
+Ces avertissements viennent uniquement de l'absence d'un certificat de signature payant (Apple/Microsoft) — ils n'indiquent aucun problème avec l'app elle-même, c'est le prix normal de rester sur une solution 100% gratuite.
+
+## Mettre à jour l'app plus tard
+
+Remplacer `index.html`/`catalog.js` dans `capacitor/www/` ET `electron/www/` (les deux copies doivent rester identiques), committer, pousser : les deux usines de build se relancent automatiquement.

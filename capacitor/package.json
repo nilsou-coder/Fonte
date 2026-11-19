@@ -1,13 +1,12 @@
 {
-  "name": "fonte-ops",
+  "name": "fonte",
   "version": "1.0.0",
-  "description": "Fonte Ops — préparation physique opérationnelle",
+  "description": "Fonte — séances kettlebell, application Android (Capacitor)",
   "author": "Nils Naccache",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
-    "sync": "cap sync android",
-    "test": "node ../tests/smoke.js"
+    "sync": "cap sync android"
   },
   "dependencies": {
     "@capacitor/core": "^6.2.0",

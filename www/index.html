@@ -3,24 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Fonte Ops</title>
-<meta name="theme-color" content="#394332">
-<meta name="description" content="Fonte Ops — entraînement, préparation et progression physique." />
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="ops-icon.svg" type="image/svg+xml">
+<title>Fonte</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;900&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #111512;
-    --surface: #1c211d;
-    --surface-2: #252c26;
-    --border: #39443b;
-    --fg: #e8e9e2;
-    --fg-muted: #a7b0a5;
-    --accent: #a4b58a;
-    --accent-fg: #111512;
+    --bg: #15120f;
+    --surface: #1f1a16;
+    --surface-2: #2a241f;
+    --border: #3a322b;
+    --fg: #f3ede4;
+    --fg-muted: #a89d8e;
+    --accent: #ff6a2b;
+    --accent-fg: #15120f;
     --good: #5fb878;
     --good-bg: #1d2a1f;
     --warn: #e8b23d;
@@ -59,8 +55,8 @@
     --danger: #c23b2e; --danger-bg: #fbe8e5; --shadow: 0 10px 30px -14px rgba(30,20,10,0.25);
   }
   :root[data-theme="dark"] {
-    --bg: #111512; --surface: #1c211d; --surface-2: #252c26; --border: #39443b;
-    --fg: #e8e9e2; --fg-muted: #a7b0a5; --accent: #a4b58a; --accent-fg: #111512;
+    --bg: #15120f; --surface: #1f1a16; --surface-2: #2a241f; --border: #3a322b;
+    --fg: #f3ede4; --fg-muted: #a89d8e; --accent: #ff6a2b; --accent-fg: #15120f;
     --good: #5fb878; --good-bg: #1d2a1f; --warn: #e8b23d; --warn-bg: #2a2416;
     --danger: #e0433a; --danger-bg: #2a1a17; --shadow: 0 10px 30px -12px rgba(0,0,0,0.55);
   }
@@ -266,36 +262,54 @@
     .brand { font-size: 22px; }
   }
 
-  /* Fonte Ops — operational dashboard */
-  .ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:12px 0}
-  .ops-stat{padding:13px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2)}
-  .ops-stat strong{display:block;font-size:20px;margin-bottom:3px}
-  .ops-kicker{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);font-weight:700}
-  .ops-pill{display:inline-flex;border-radius:999px;padding:6px 10px;background:#526341;color:#fff;font-size:12px;font-weight:700}
-  .ops-plan{border-left:3px solid #74865a;padding-left:12px;margin:8px 0}
-  .ops-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
-  .ops-form input,.ops-form select{width:100%}
-  .ops-compact{font-size:13px;color:var(--muted)}
-  .ops-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-  .ops-week{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
-  .ops-slot{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--surface-2)}
-  .ops-slot.done{opacity:.72;border-color:#74865a}.ops-slot h3{margin:0 0 6px;font-size:15px}
-  .ops-slot .slot-meta{font-size:12px;color:var(--muted);margin-bottom:9px}
-
+  /* --- Visualiseur de démonstration (RepDB, chargé au clic) --- */
+  .ex-demo-btn {
+    margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--accent);
+    background: none; border: none; padding: 2px 0; cursor: pointer; text-decoration: underline;
+  }
+  .egv-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 80;
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  .egv-sheet {
+    background: var(--surface); border-radius: var(--radius) var(--radius) 0 0;
+    width: 100%; max-width: 480px; max-height: 86vh; overflow-y: auto;
+    padding: 16px; padding-bottom: calc(16px + var(--safe-bottom));
+  }
+  .egv-sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .egv-sheet-head h3 { margin: 0; font-size: 15px; }
+  .egv-close { background: none; border: none; font-size: 20px; line-height: 1; color: var(--fg-muted); cursor: pointer; padding: 4px 8px; }
+  .exercise-gif-viewer { min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .egv-idle { min-height: 1px; }
+  .egv-loading { padding: 24px 0; color: var(--fg-muted); font-size: 13px; }
+  .egv-spinner {
+    width: 26px; height: 26px; border-radius: 50%; margin: 0 auto 10px;
+    border: 3px solid var(--border); border-top-color: var(--accent);
+    animation: egv-spin 0.8s linear infinite;
+  }
+  @keyframes egv-spin { to { transform: rotate(360deg); } }
+  .egv-fallback { padding: 20px 0; color: var(--fg-muted); }
+  .egv-fallback-icon { font-size: 30px; margin-bottom: 8px; }
+  .egv-pair-container { display: flex; gap: 10px; width: 100%; }
+  .egv-pair-item { flex: 1; display: flex; flex-direction: column; align-items: center; }
+  .egv-media { width: 100%; max-width: 220px; border-radius: var(--radius-sm); background: var(--surface-2); object-fit: contain; }
+  .egv-media-pair { max-width: 100%; }
+  .egv-position-label { font-size: 11px; color: var(--fg-muted); margin-top: 4px; }
+  .egv-source { font-size: 11px; color: var(--fg-muted); margin-top: 10px; }
 </style>
 </head>
 <body>
 <div class="app-shell">
   <header class="topbar">
     <div class="brand-row">
-      <div class="brand">FONTE OPS<small>CONDITION · CAPACITY · DISCIPLINE</small></div>
+      <div class="brand">FONTE<small>Séances kettlebell · 20 minutes</small></div>
       <button class="theme-btn" id="themeBtn" title="Changer de thème" type="button">◐</button>
     </div>
     <nav class="tabs" id="tabsNav">
-      <button data-tab="seance" class="active" type="button">Mission</button>
-      <button data-tab="bibliotheque" type="button">Arsenal</button>
-      <button data-tab="historique" type="button">Rapport</button>
-      <button data-tab="profil" type="button">Dossier</button>
+      <button data-tab="seance" class="active" type="button">Séance</button>
+      <button data-tab="bibliotheque" type="button">Bibliothèque</button>
+      <button data-tab="historique" type="button">Historique</button>
+      <button data-tab="profil" type="button">Profil</button>
     </nav>
   </header>
   <main id="mainView">
@@ -313,8 +327,21 @@
      chaque seconde : annoncer le décompte en continu serait intrusif pour
      un utilisateur de lecteur d'écran, pas seulement inutile. -->
 <div class="sr-only" id="timerAnnounce" aria-live="assertive" aria-atomic="true"></div>
+<!-- Visualiseur de démonstration d'exercice (RepDB, chargé au clic — voir
+     media.js / openExerciseDemo). Masqué tant qu'aucun exercice n'est
+     ouvert ; une seule instance partagée, peu importe l'exercice affiché. -->
+<div class="egv-overlay" id="egvOverlay" style="display:none;" role="dialog" aria-modal="true" aria-label="Démonstration de l'exercice">
+  <div class="egv-sheet">
+    <div class="egv-sheet-head">
+      <h3 id="egvTitle"></h3>
+      <button class="egv-close" id="egvCloseBtn" type="button" aria-label="Fermer">✕</button>
+    </div>
+    <div id="egvContainer"></div>
+  </div>
+</div>
 
 <script src="catalog.js"></script>
+<script src="media.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -2939,48 +2966,11 @@ function attachWelcomeEvents() {
 
 /* --- Vue Séance --- */
 
-
-/* Fonte Ops operational layer: stage plan, readiness check and lightweight local log.
-   Stored independently of workout history so it survives app restarts. */
-function opsRead(key, fallback){try{return JSON.parse(localStorage.getItem('fonteops_'+key)||'null')||fallback}catch(e){return fallback}}
-function opsWrite(key,val){try{localStorage.setItem('fonteops_'+key,JSON.stringify(val));return true}catch(e){return false}}
-function opsDashboard(){
- var plan=opsRead('plan',{}), check=opsRead('checkin',{}), assessments=opsRead('assessment',{});
- var mode=plan.mode||'progress',target=plan.target||'',name=plan.name||'',days=target?Math.max(0,Math.ceil((new Date(target+'T12:00:00')-new Date())/86400000)):null;
- var status=check.status||'BUILD', statusLabel={READY:'READY · Entraînement normal',BUILD:'BUILD · Ajuster si besoin',RECOVER:'RECOVER · Récupération'}[status]||status;
- var html='<section class="card"><div class="ops-kicker">Command · Tableau de bord</div><h2 style="margin-top:6px">Bienvenue sur Fonte Ops</h2><div class="ops-compact">Condition · Capacity · Discipline</div>';
- html+='<div class="ops-grid"><div class="ops-stat"><span class="ops-kicker">Mode</span><strong>'+(mode==='stage'?'PREPARATION':'PROGRESSION')+'</strong><span class="ops-compact">'+(mode==='stage'?(name||'Objectif stage'):'Sans échéance')+'</span></div><div class="ops-stat"><span class="ops-kicker">Échéance</span><strong>'+(days===null?'—':days+' j')+'</strong><span class="ops-compact">'+(target?new Date(target+'T12:00:00').toLocaleDateString('fr-FR'):'Non définie')+'</span></div><div class="ops-stat"><span class="ops-kicker">Readiness</span><strong>'+status+'</strong><span class="ops-compact">'+statusLabel+'</span></div></div>';
- if(mode==='stage'&&target)html+='<div class="ops-plan"><strong>Objectif :</strong> '+esc(name||'Préparation de stage')+' · <strong>'+days+' jours restants</strong><div class="ops-compact">Plan de progression indicatif : augmente graduellement, garde une semaine allégée périodique et adapte selon fatigue/douleur.</div></div>';
- html+='<div class="ops-btns"><button class="btn secondary" id="opsPlanBtn">Configurer mon objectif</button><button class="btn ghost" id="opsCheckBtn">Point readiness</button><button class="btn ghost" id="opsAssessBtn">Évaluation</button><button class="btn ghost" id="opsExportBtn">Exporter sauvegarde Ops</button><button class="btn ghost" id="opsImportBtn">Importer sauvegarde</button><input type="file" accept="application/json" id="opsImportFile" style="display:none"></div>';
- if(assessments.date)html+='<div class="ops-compact" style="margin-top:10px">Dernière évaluation : '+new Date(assessments.date).toLocaleDateString('fr-FR')+' · '+esc(assessments.note||'Enregistrée')+'</div>';
- html+=opsWeeklyPlan(plan);
- html+='</section>';return html;
-}
-function opsWeekKey(){var d=new Date(),m=new Date(d);m.setDate(d.getDate()-((d.getDay()+6)%7));return m.toISOString().slice(0,10)}
-function opsSlots(plan){var n=Math.max(2,Math.min(6,Number(plan.frequency||3))),slots=[{name:'Force',format:'complex',desc:'Force et maîtrise technique'},{name:'Conditionnement',format:'interval',desc:'Capacité cardiovasculaire'},{name:'Capacité',format:'amrap',desc:'Travail global et endurance musculaire'},{name:'Force',format:'complex',desc:'Renforcement progressif'},{name:'Conditionnement',format:'interval',desc:'Efforts fractionnés'},{name:'Mobilité / récupération',format:'amrap',desc:'Séance légère, mobilité et technique'}];return slots.slice(0,n)}
-function opsWeeklyPlan(plan){var wk=opsWeekKey(),saved=opsRead('week_'+wk,{}),slots=opsSlots(plan),html='<div style="margin-top:14px"><h3>Plan de la semaine</h3><div class="ops-compact">Séances indicatives réparties selon la fréquence choisie. Génère une séance depuis le moteur Fonte ; ce planning ne remplace pas la progression individualisée.</div><div class="ops-week">';
- slots.forEach(function(sl,i){var done=!!saved[i],labels=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'],day=labels[Math.min(i,5)];html+='<div class="ops-slot'+(done?' done':'')+'"><h3>'+day+' · '+esc(sl.name)+'</h3><div class="slot-meta">'+esc(sl.desc)+' · '+FORMAT_LABELS[sl.format]+'</div><div class="ops-btns"><button class="btn primary opsSlotGenerate" data-slot="'+i+'" data-format="'+sl.format+'">Préparer la mission</button><button class="btn ghost opsSlotDone" data-slot="'+i+'">'+(done?'Annuler terminé':'Marquer terminé')+'</button></div></div>'});html+='</div></div>';return html}
-function attachOpsWeek(){document.querySelectorAll('.opsSlotDone').forEach(function(b){b.onclick=function(){var k='week_'+opsWeekKey(),d=opsRead(k,{}),i=b.dataset.slot;d[i]=!d[i];opsWrite(k,d);render()}});document.querySelectorAll('.opsSlotGenerate').forEach(function(b){b.onclick=function(){STATE.formatChoice=b.dataset.format;handleGenerate()}})}
-
-function opsModal(kind){
- var main=$('#mainView'), plan=opsRead('plan',{}),check=opsRead('checkin',{}),ass=opsRead('assessment',{});
- var html='<div class="card" id="opsEditor"><h2>'+(kind==='plan'?'Objectif et préparation':kind==='check'?'Point readiness':'Évaluation de référence')+'</h2>';
- if(kind==='plan')html+='<div class="ops-form"><label class="field"><span class="label-text">Mode</span><select id="opMode"><option value="progress"'+((plan.mode||'progress')==='progress'?' selected':'')+'>Progression long terme</option><option value="stage"'+(plan.mode==='stage'?' selected':'')+'>Préparation à un stage</option></select></label><label class="field"><span class="label-text">Nom / objectif</span><input id="opName" maxlength="80" value="'+esc(plan.name||'')+'" placeholder="Stage, sélection, objectif"></label><label class="field"><span class="label-text">Date cible (optionnelle)</span><input type="date" id="opDate" value="'+esc(plan.target||'')+'"></label><label class="field"><span class="label-text">Fréquence (jours/semaine)</span><select id="opFrequency">'+[2,3,4,5,6].map(function(n){return '<option '+((plan.frequency||3)==n?'selected':'')+' value="'+n+'">'+n+'</option>'}).join('')+'</select></label></div><div class="ops-compact">La date sert à situer ton objectif. Le planning hebdomadaire propose une répartition indicative et prépare les séances via le moteur existant. Ajuste la charge selon ton expérience, tes résultats et ta récupération.</div>';
- else if(kind==='check')html+='<p class="ops-compact">Choisis un état basé sur ton ressenti, sommeil, fatigue et douleurs. Ce n’est pas un diagnostic.</p><div class="ops-form"><label class="field"><span class="label-text">État du jour</span><select id="opStatus"><option value="READY"'+(check.status==='READY'?' selected':'')+'>READY — normal</option><option value="BUILD"'+((check.status||'BUILD')==='BUILD'?' selected':'')+'>BUILD — modérer</option><option value="RECOVER"'+(check.status==='RECOVER'?' selected':'')+'>RECOVER — récupérer</option></select></label><label class="field"><span class="label-text">Sommeil (1-5)</span><select id="opSleep">'+[1,2,3,4,5].map(function(n){return '<option value="'+n+'" '+(check.sleep==n?'selected':'')+'>'+n+'</option>'}).join('')+'</select></label><label class="field"><span class="label-text">Fatigue (1-5)</span><select id="opFatigue">'+[1,2,3,4,5].map(function(n){return '<option value="'+n+'" '+(check.fatigue==n?'selected':'')+'>'+n+'</option>'}).join('')+'</select></label><label class="field"><span class="label-text">Note</span><input id="opCheckNote" maxlength="160" value="'+esc(check.note||'')+'" placeholder="Ressenti, gêne…"></label></div>';
- else html+='<div class="ops-form"><label class="field"><span class="label-text">Note d’évaluation</span><input id="opAssNote" maxlength="120" value="'+esc(ass.note||'')+'" placeholder="Ex. test de référence"></label><label class="field"><span class="label-text">Endurance (description / résultat)</span><input id="opAssEndurance" maxlength="100" value="'+esc(ass.endurance||'')+'"></label><label class="field"><span class="label-text">Force (description / résultat)</span><input id="opAssStrength" maxlength="100" value="'+esc(ass.strength||'')+'"></label><label class="field"><span class="label-text">Mobilité / stabilité</span><input id="opAssMobility" maxlength="100" value="'+esc(ass.mobility||'')+'"></label></div><div class="ops-compact">Enregistre des résultats reproductibles, sans test maximal obligatoire. Arrête en cas de douleur inhabituelle.</div>';
- html+='<div class="ops-btns"><button class="btn primary" id="opsSaveEditor">Enregistrer</button><button class="btn ghost" id="opsCancelEditor">Annuler</button></div></div>';main.insertAdjacentHTML('afterbegin',html);
- $('#opsCancelEditor').onclick=function(){render()};$('#opsSaveEditor').onclick=function(){if(kind==='plan')opsWrite('plan',{mode:$('#opMode').value,name:$('#opName').value,target:$('#opDate').value,frequency:Number($('#opFrequency').value)});else if(kind==='check')opsWrite('checkin',{status:$('#opStatus').value,sleep:$('#opSleep').value,fatigue:$('#opFatigue').value,note:$('#opCheckNote').value,date:new Date().toISOString()});else opsWrite('assessment',{note:$('#opAssNote').value,endurance:$('#opAssEndurance').value,strength:$('#opAssStrength').value,mobility:$('#opAssMobility').value,date:new Date().toISOString()});render()};
-}
-async function opsExport(){var extra={},docs=[];try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('fonteops_week_')===0)extra[k.slice('fonteops_'.length)]=JSON.parse(localStorage.getItem(k)||'{}')}}catch(e){}try{if(STATE.db&&STATE.db._handlePromise){var idb=await STATE.db._handlePromise;docs=await new Promise(function(resolve,reject){var req=idb.transaction('docs','readonly').objectStore('docs').getAll();req.onsuccess=function(){resolve(req.result||[])};req.onerror=function(){reject(req.error)}})}}catch(e){console.warn('Database export skipped',e)}var payload={schema:'fonteops-export-v3',date:new Date().toISOString(),plan:opsRead('plan',{}),checkin:opsRead('checkin',{}),assessment:opsRead('assessment',{}),weeks:extra,localDatabaseDocs:docs};var blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='fonte-ops-sauvegarde-complete.json';a.click();setTimeout(function(){URL.revokeObjectURL(url)},1000)}
-async function opsRestoreDocs(rows){if(!STATE.db||!STATE.db._handlePromise||!Array.isArray(rows))return;var idb=await STATE.db._handlePromise;await new Promise(function(resolve,reject){var tx=idb.transaction('docs','readwrite'),store=tx.objectStore('docs');rows.forEach(function(row){if(row&&typeof row._path==='string'&&typeof row._collection==='string'&&row._data!==undefined)store.put(row)});tx.oncomplete=resolve;tx.onerror=function(){reject(tx.error)};tx.onabort=function(){reject(tx.error)}})}
-function opsImportFile(file){if(!file)return;var r=new FileReader();r.onload=function(){try{var d=JSON.parse(r.result);if(d.schema!=='fonteops-export-v1'&&d.schema!=='fonteops-export-v2'&&d.schema!=='fonteops-export-v3')throw Error('Format non reconnu');opsWrite('plan',d.plan||{});opsWrite('checkin',d.checkin||{});opsWrite('assessment',d.assessment||{});if(d.weeks&&typeof d.weeks==='object')Object.keys(d.weeks).forEach(function(k){if(/^week_\d{4}-\d{2}-\d{2}$/.test(k))opsWrite(k,d.weeks[k])});if(d.schema==='fonteops-export-v3'&&Array.isArray(d.localDatabaseDocs)){opsRestoreDocs(d.localDatabaseDocs).then(function(){alert('Sauvegarde restaurée. L’application va se recharger.');window.location.reload()}).catch(function(e){console.error(e);alert('Les données Ops ont été importées, mais la restauration de la base a échoué.')})}else render()}catch(e){alert('Sauvegarde invalide ou incompatible.')}};r.readAsText(file)}
-function attachOpsDashboard(){var a=$('#opsPlanBtn'),b=$('#opsCheckBtn'),c=$('#opsAssessBtn'),x=$('#opsExportBtn'),i=$('#opsImportBtn'),file=$('#opsImportFile');if(a)a.onclick=function(){opsModal('plan')};if(b)b.onclick=function(){opsModal('check')};if(c)c.onclick=function(){opsModal('assessment')};if(x)x.onclick=opsExport;if(i&&file)i.onclick=function(){file.click()};if(file)file.onchange=function(){opsImportFile(file.files&&file.files[0])};attachOpsWeek();}
-
 function renderSeance() {
   if (STATE.timer && STATE.timer.active) return renderTimerView();
   if (STATE.currentSession && STATE.currentSession.status === "feedback") return renderFeedbackView(STATE.currentSession);
 
-  var html = opsDashboard();
+  var html = "";
   if (!STATE.currentSession) {
     html += '<div class="card empty-state">' +
       '<div class="es-icon">🏋️</div>' +
@@ -3077,6 +3067,7 @@ function renderExerciseItem(ex, num, current) {
     html += '<div class="ex-flags">' + ex.safety_flags.map(function (f) { return '<span class="chip warn">' + esc(f) + '</span>'; }).join(" ") + '</div>';
   }
   if (ex.calibration_applied) html += '<div class="ex-flags"><span class="chip good">ajusté selon ta calibration</span></div>';
+  html += '<button class="ex-demo-btn" type="button" data-exercise-id="' + esc(ex.exercise_id || "") + '" data-exercise-name="' + esc(ex.name || "") + '">Voir la démonstration</button>';
   html += '</div>';
   return html;
 }
@@ -3102,8 +3093,6 @@ function attachSeanceEvents() {
     render();
   });
   var exportImg = $("#exportImgBtn"); if (exportImg) exportImg.addEventListener("click", handleExportSessionImage);
-  attachOpsDashboard();
-  attachOpsWeek();
 }
 
 /* --- Export image de la séance (demande explicite) --- */
@@ -3980,6 +3969,7 @@ function renderSessionDetail(s) {
     } else {
       html += '<div class="ex-flags"><span class="chip warn">Pas de retour donné pour cet exercice</span></div>';
     }
+    html += '<button class="ex-demo-btn" type="button" data-exercise-id="' + esc(ex.exercise_id || "") + '" data-exercise-name="' + esc(ex.name || "") + '">Voir la démonstration</button>';
     html += '</div>';
   });
   html += '<div class="btn-row secondary-row"><button class="btn primary small history-share" type="button">Partager cette séance</button></div>';
@@ -4077,7 +4067,8 @@ function renderLibItem(ex, catalogById) {
     (ex.safety_flags || []).map(function (f) { return '<span class="chip warn">' + esc(f) + '</span>'; }).join("") + '</div>';
   if (chain) html += '<div class="li-chain">' + chain + '</div>';
   var isBlockedForProfile = !!(STATE.profile && STATE.profile.blockedExerciseIds && STATE.profile.blockedExerciseIds[ex.id]);
-  html += '<div style="margin-top:9px; display:flex; gap:8px; flex-wrap:wrap;"><button class="btn ghost lib-edit-toggle" type="button" data-exercise-id="' + esc(ex.id) + '">' + (isEditing ? "Fermer l'édition" : "Modifier les paramètres") + '</button>';
+  html += '<div style="margin-top:9px; display:flex; gap:8px; flex-wrap:wrap;"><button class="btn ghost lib-edit-toggle" type="button" data-exercise-id="' + esc(ex.id) + '">' + (isEditing ? "Fermer l'édition" : "Modifier les paramètres") + '</button>' +
+    '<button class="btn ghost ex-demo-btn-card" type="button" data-exercise-id="' + esc(ex.id) + '" data-exercise-name="' + esc(ex.name_fr) + '">Voir la démonstration</button>';
   if (STATE.profile) {
     html += '<button class="btn ' + (isBlockedForProfile ? "secondary" : "ghost") + ' toggle-block-ex" type="button" data-exercise-id="' + esc(ex.id) + '">' +
       (isBlockedForProfile ? "🚫 Bloqué pour " + esc(STATE.profile.name || "ce profil") + " — débloquer" : "Bloquer pour " + esc(STATE.profile.name || "ce profil")) + '</button>';
@@ -4891,6 +4882,13 @@ function renderProfil() {
       '<div class="toggle-row"><span>Bips sonores pendant le minuteur</span><label class="switch"><input type="checkbox" id="f_sound"' + (STATE.soundOn ? " checked" : "") + '><span class="track"></span></label></div>' +
       '</div>';
   }
+  // Attribution obligatoire (licence RepDB Free-Tier v1.0, voir
+  // LICENSE-DATA.md) : "Exercise data by RepDB (repdb.co)" doit être
+  // visible dans l'écran crédits/à propos de l'app, condition de l'usage
+  // gratuit des images de démonstration ("Voir la démonstration").
+  html += '<div class="card"><h2>Crédits</h2>' +
+    '<div class="sub">Démonstrations d\'exercices : Exercise data by RepDB (repdb.co), utilisées sous licence RepDB Free-Tier v1.0.</div>' +
+    '</div>';
   return html;
 }
 
@@ -5188,7 +5186,7 @@ function checkAndroidApkUpdate() {
         if (!apkAsset) return;
 
         var accepted = window.confirm(
-          "Fonte Ops " + latestTag + " est disponible (vous avez " + FONTE_APP_VERSION + ").\n\n" +
+          "Fonte " + latestTag + " est disponible (vous avez " + FONTE_APP_VERSION + ").\n\n" +
           "Télécharger et installer maintenant ? Vos séances et votre historique sont conservés."
         );
         if (!accepted) return;
@@ -5222,6 +5220,34 @@ function isNewerVersion(a, b) {
   return false;
 }
 
+/* --- Visualiseur de démonstration d'exercice (RepDB, chargé au clic) -----
+   Instance unique de ExerciseGifViewer liée à #egvContainer (voir media.js
+   pour FONTE_MEDIA_SERVICE/ExerciseGifViewer) — un seul visualiseur pour
+   toute l'app, peu importe depuis quel onglet/carte on l'ouvre. Écouteurs
+   DÉLÉGUÉS sur document (pas re-attachés après chaque render(), contraire-
+   ment aux boutons spécifiques à chaque onglet) car les boutons ".ex-demo-
+   btn"/".ex-demo-btn-card" sont recréés à chaque re-rendu de #mainView. */
+var FONTE_DEMO_VIEWER = null;
+function openExerciseDemo(exerciseId, exerciseName) {
+  if (!exerciseId || typeof ExerciseGifViewer === "undefined" || typeof FONTE_MEDIA_SERVICE === "undefined") return;
+  var overlay = $("#egvOverlay");
+  var titleEl = $("#egvTitle");
+  if (!overlay) return;
+  if (titleEl) titleEl.textContent = exerciseName || "Démonstration";
+  overlay.style.display = "flex";
+  if (!FONTE_DEMO_VIEWER) {
+    var container = $("#egvContainer");
+    if (!container) return;
+    FONTE_DEMO_VIEWER = new ExerciseGifViewer(container, FONTE_MEDIA_SERVICE);
+  }
+  FONTE_DEMO_VIEWER.open(exerciseId);
+}
+function closeExerciseDemo() {
+  var overlay = $("#egvOverlay");
+  if (overlay) overlay.style.display = "none";
+  if (FONTE_DEMO_VIEWER) FONTE_DEMO_VIEWER.close();
+}
+
 /* Tout ce bloc touche le DOM / l'environnement Claude : ne s'exécute
    jamais sous Node (utilisé uniquement pour tester le moteur pur). */
 if (typeof document !== "undefined") {
@@ -5231,6 +5257,17 @@ if (typeof document !== "undefined") {
   var themeBtnEl = $("#themeBtn");
   if (themeBtnEl) themeBtnEl.addEventListener("click", toggleTheme);
   applyStoredTheme();
+
+  // Boutons "Voir la démonstration" : délégation sur document, voir le
+  // commentaire au-dessus de openExerciseDemo() pour la raison.
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest(".ex-demo-btn, .ex-demo-btn-card");
+    if (btn) { openExerciseDemo(btn.dataset.exerciseId, btn.dataset.exerciseName); return; }
+    if (e.target.id === "egvCloseBtn" || e.target.id === "egvOverlay") { closeExerciseDemo(); }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeExerciseDemo();
+  });
 
   // init() gère lui-même les deux cas (voir plus haut : inClaudeArtifact) —
   // il ne faut donc PAS conditionner son appel à la présence de "claude" :
@@ -5245,7 +5282,6 @@ if (typeof document !== "undefined") {
 }
 
 </script>
-<script id="fonte-ops-sw-registration">if("serviceWorker" in navigator && location.protocol.indexOf("http")===0){window.addEventListener("load",function(){navigator.serviceWorker.register("./sw.js").catch(function(err){console.warn("Offline worker registration",err);});});}</script>
 </body>
 </html>
 
