@@ -835,22 +835,6 @@ var FONTE_MEDIA_CONFIG = {
       "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
       "attribution_required": true
     },
-    "goblet_press": {
-      "media_type": "image_pair",
-      "media_url": [
-        {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/double-kettlebell-overhead-press-start.webp"
-        },
-        {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/double-kettlebell-overhead-press-peak.webp"
-        }
-      ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
-    },
     "kettlebell_halo": {
       "media_type": "image_pair",
       "media_url": [
@@ -1359,22 +1343,6 @@ var FONTE_MEDIA_CONFIG = {
       "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
       "attribution_required": true
     },
-    "offset_load_deadlift": {
-      "media_type": "image_pair",
-      "media_url": [
-        {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-deadlift-start.webp"
-        },
-        {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-deadlift-peak.webp"
-        }
-      ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
-    },
     "single_leg_rdl_staggered_foot": {
       "media_type": "image_pair",
       "media_url": [
@@ -1456,22 +1424,6 @@ var FONTE_MEDIA_CONFIG = {
       "attribution_required": true
     },
     "double_kb_floor_press": {
-      "media_type": "image_pair",
-      "media_url": [
-        {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-floor-press-start.webp"
-        },
-        {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/kettlebell-floor-press-peak.webp"
-        }
-      ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
-    },
-    "goblet_floor_press": {
       "media_type": "image_pair",
       "media_url": [
         {
@@ -1957,22 +1909,6 @@ var FONTE_MEDIA_CONFIG = {
         {
           "position": "Position 2",
           "url": "https://exercise-dataset.com/images/flat/trx-tricep-extension-peak.webp"
-        }
-      ],
-      "media_source": "RepDB (repdb.co) — exercise-dataset.com",
-      "license_status": "RepDB Free-Tier License v1.0 — gratuit, usage personnel/commercial en app, attribution obligatoire",
-      "attribution_required": true
-    },
-    "trx_chest_fly": {
-      "media_type": "image_pair",
-      "media_url": [
-        {
-          "position": "Position 1",
-          "url": "https://exercise-dataset.com/images/flat/trx-chest-press-start.webp"
-        },
-        {
-          "position": "Position 2",
-          "url": "https://exercise-dataset.com/images/flat/trx-chest-press-peak.webp"
         }
       ],
       "media_source": "RepDB (repdb.co) — exercise-dataset.com",
