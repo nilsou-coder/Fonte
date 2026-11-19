@@ -67,7 +67,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK_PATH=$(ls capacitor/android/app/build/outputs/apk/debug/*.apk | head -1)
+          APK_PATH=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
           cp "$APK_PATH" "./Fonte-debug.apk"
           if gh release view android-debug-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload android-debug-latest "./Fonte-debug.apk" --repo "$GITHUB_REPOSITORY" --clobber
