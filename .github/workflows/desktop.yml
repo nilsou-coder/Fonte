@@ -18,6 +18,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write # nécessaire pour publier/mettre à jour la release desktop-debug-latest
     defaults:
       run:
         working-directory: electron
@@ -31,17 +33,22 @@ jobs:
       - name: Installer les dépendances npm
         run: npm install
 
+      # --publish never : electron-builder essaie de publier automatiquement
+      # sur GitHub dès qu'il détecte un environnement CI (car "publish" est
+      # configuré dans package.json pour l'auto-update), et échoue sans jeton
+      # dédié. On désactive cette publication automatique ; la release est
+      # faite explicitement plus bas, comme pour l'APK Android.
       - name: Compiler (Linux — AppImage)
         if: matrix.os == 'ubuntu-latest'
-        run: npx electron-builder --linux AppImage
+        run: npx electron-builder --linux AppImage --publish never
 
       - name: Compiler (Windows — installeur NSIS)
         if: matrix.os == 'windows-latest'
-        run: npx electron-builder --win nsis
+        run: npx electron-builder --win nsis --publish never
 
       - name: Compiler (macOS — .dmg, non signé, Intel + Apple Silicon)
         if: matrix.os == 'macos-latest'
-        run: npx electron-builder --mac dmg --x64 --arm64
+        run: npx electron-builder --mac dmg --x64 --arm64 --publish never
 
       - name: Publier les installeurs comme fichiers téléchargeables
         uses: actions/upload-artifact@v4
@@ -53,3 +60,36 @@ jobs:
             electron/dist/*.dmg
             electron/dist/*.zip
           if-no-files-found: ignore
+        continue-on-error: true
+        # continue-on-error : même raison que pour l'APK Android — le quota
+        # de stockage des artifacts peut être momentanément indisponible ;
+        # la release GitHub ci-dessous est le moyen fiable de récupérer les
+        # fichiers et ne partage pas ce quota.
+
+      - name: Publier/mettre à jour la release "desktop-debug-latest"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          FILES=(dist/*.AppImage dist/*.exe dist/*.dmg dist/*.zip)
+          if [ ${#FILES[@]} -eq 0 ]; then
+            echo "Aucun fichier installeur trouvé, rien à publier."
+            exit 0
+          fi
+          # Les 3 OS de la matrice tournent en parallèle et peuvent arriver
+          # ici au même instant : si la release n'existe pas encore, chacun
+          # tente de la créer, mais un seul y arrivera vraiment. On tente
+          # "create" et on retombe sur "upload" (avec quelques essais) en
+          # cas d'échec — que ce soit parce qu'elle existait déjà ou qu'un
+          # autre job vient juste de la créer.
+          if gh release view desktop-debug-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload desktop-debug-latest "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create desktop-debug-latest "${FILES[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Fonte Desktop — dernier build de test (non signé)" \
+              --notes "Installeurs Windows/macOS/Linux générés automatiquement à chaque build — pour test uniquement. Mis à jour à chaque exécution de ce workflow." \
+              --prerelease \
+            || { echo "Création en conflit avec un autre job, nouvel essai en upload..."; sleep 5; gh release upload desktop-debug-latest "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber; }
+          fi
