@@ -47,6 +47,30 @@ jobs:
       - name: Rendre gradlew exécutable
         run: chmod +x android/gradlew
 
+      # Clé de débogage STABLE (demande explicite : "conserver l'historique
+      # et les données" lors d'une mise à jour). Sans ce correctif, chaque
+      # exécution de ce workflow sur une machine GitHub Actions neuve
+      # générait une clé de débogage ALÉATOIRE différente à chaque fois (le
+      # plugin Android Gradle en crée une par défaut dans ~/.android/ si
+      # elle n'existe pas) : Android refuse alors d'installer un nouvel APK
+      # par-dessus l'ancien (signatures différentes), ce qui impose une
+      # désinstallation préalable -> perte de l'historique/des données
+      # locales (IndexedDB). En copiant ICI une clé fixe, committée une fois
+      # pour toutes (ci/debug.keystore, alias/mot de passe standards
+      # "androiddebugkey"/"android"), à l'emplacement par défaut que le
+      # plugin Android Gradle utilise pour la config de signature "debug",
+      # tous les APK de test produits par ce workflow sont désormais signés
+      # À L'IDENTIQUE d'un build à l'autre -- une mise à jour s'installera
+      # par-dessus l'ancienne, EN CONSERVANT les données (à partir du
+      # premier build qui utilise cette clé ; l'app déjà installée avant ce
+      # changement nécessite encore une dernière désinstallation ponctuelle,
+      # voir le bouton "Sauvegarde / Restauration" de l'onglet Profil pour
+      # ne rien perdre à cette occasion précise).
+      - name: Installer une clé de débogage stable (mises à jour sans perte de données)
+        run: |
+          mkdir -p ~/.android
+          cp ci/debug.keystore ~/.android/debug.keystore
+
       - name: Compiler l'APK (debug — installable directement, non signé)
         working-directory: capacitor/android
         run: ./gradlew assembleDebug
@@ -77,6 +101,6 @@ jobs:
             gh release create android-debug-latest "./Fonte-debug.apk" \
               --repo "$GITHUB_REPOSITORY" \
               --title "Fonte Android — dernier build de test (non signé)" \
-              --notes "APK debug généré automatiquement à chaque build — pour test uniquement, pas pour la mise à jour en place (clé de signature instable). Mis à jour à chaque exécution de ce workflow." \
+              --notes "APK debug généré automatiquement à chaque build — pour test uniquement. Signé avec une clé de débogage désormais stable (ci/debug.keystore) : s'installe par-dessus une version précédente issue de ce même workflow en conservant l'historique/les données. Mis à jour à chaque exécution de ce workflow." \
               --prerelease
           fi

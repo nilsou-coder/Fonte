@@ -2129,6 +2129,10 @@ function defaultProfile(overrides) {
 
 var STATE = {
   db: null, userCap: null, downloadsCap: null, isOwner: true, dbReady: false,
+  // Sauvegarde/restauration (voir LocalDb.prototype.exportAll/importAll) :
+  // sauvegarde parsée en attente de confirmation avant écrasement complet
+  // des données actuelles (null = aucune restauration en attente).
+  pendingRestore: null, backupBusy: false,
   tab: "seance", profile: null, profiles: {}, activeProfileId: null, profileDeleteConfirmId: null, profileFormMode: null,
   // Brouillon d'édition du rack multi-poids pendant que le formulaire Profil
   // est ouvert (voir ensureRackDraftInitialized/renderRackEditor) : null =
@@ -2427,6 +2431,49 @@ LocalDb.prototype.collection = function (path) {
     get: function () { return fetchAll().then(function (rows) { return { docs: applyQuery(rows) }; }); }
   };
   return builder;
+};
+/* Sauvegarde/restauration complète (demande explicite : "comment mettre la
+   nouvelle version sur un téléphone android en conservant l'historique et
+   les données"). Cause réelle du problème : les APK de test sont signés
+   avec une clé de débogage régénérée aléatoirement à chaque build CI (voir
+   .github/workflows/android.yml) -> Android refuse l'installation d'une
+   mise à jour par-dessus l'ancienne (signatures différentes) et impose une
+   désinstallation préalable, qui efface les données locales (IndexedDB).
+   En l'absence (jusqu'ici) de tout export/import, c'était irréversible.
+   exportAll() récupère TOUTES les lignes du store "docs", quelle que soit
+   la collection (profils, séances, calibrations, bibliothèque
+   personnalisée...) -- robuste aux évolutions futures du schéma, pas
+   besoin de lister les collections une par une. importAll() remplace
+   entièrement le contenu actuel par celui de la sauvegarde (clear() avant
+   réinsertion) : une restauration est un remplacement complet, pas une
+   fusion, pour éviter tout état incohérent entre sauvegarde et données déjà
+   présentes sur le nouvel appareil/la nouvelle installation. */
+LocalDb.prototype.exportAll = function () {
+  return this._store("readonly").then(function (store) {
+    return new Promise(function (resolve, reject) {
+      var req = store.getAll();
+      req.onsuccess = function () { resolve(req.result || []); };
+      req.onerror = function () { reject(req.error); };
+    });
+  });
+};
+LocalDb.prototype.importAll = function (rows) {
+  return this._store("readwrite").then(function (store) {
+    return new Promise(function (resolve, reject) {
+      var clearReq = store.clear();
+      clearReq.onerror = function () { reject(clearReq.error); };
+      clearReq.onsuccess = function () {
+        var remaining = rows.length;
+        if (remaining === 0) { resolve(); return; }
+        var failed = null;
+        rows.forEach(function (row) {
+          var putReq = store.put(row);
+          putReq.onsuccess = function () { if (--remaining === 0) { if (failed) reject(failed); else resolve(); } };
+          putReq.onerror = function () { failed = putReq.error; if (--remaining === 0) reject(failed); };
+        });
+      };
+    });
+  });
 };
 // Équivalent local de la capacité "downloads" de l'artefact (demande : même
 // bouton d'export d'image de séance, utilisable hors de claude.ai).
@@ -4909,11 +4956,43 @@ function renderRackEditor() {
   return html;
 }
 
+/* Carte "Sauvegarde / Restauration" (demande explicite : "comment mettre la
+   nouvelle version sur un téléphone android en conservant l'historique et
+   les données"). Masquée si STATE.db n'expose pas exportAll/importAll
+   (c'est le cas dans un artefact claude.ai, où "db" est la capacité
+   partagée de la plateforme -- pas de sens à exporter/importer un dump
+   IndexedDB qui n'existe pas dans ce contexte). */
+function renderBackupCard() {
+  if (!STATE.db || typeof STATE.db.exportAll !== "function" || typeof STATE.db.importAll !== "function") return "";
+  var html = '<div class="card"><h2>Sauvegarde / Restauration</h2>' +
+    '<div class="sub">Avant de mettre à jour ou de changer de téléphone, exporte un fichier de sauvegarde (profils, historique, calibrations) : tu pourras le restaurer ensuite dans la nouvelle installation.</div>' +
+    '<div class="btn-row">' +
+    '<button class="btn secondary" id="exportBackupBtn" type="button"' + (STATE.backupBusy ? " disabled" : "") + '>💾 Exporter une sauvegarde</button>' +
+    '<button class="btn secondary" id="restoreBackupBtn" type="button"' + (STATE.backupBusy ? " disabled" : "") + '>📂 Restaurer une sauvegarde</button>' +
+    '</div>' +
+    '<input type="file" id="restoreBackupFile" accept="application/json,.json" style="display:none;">';
+  if (STATE.pendingRestore) {
+    var n = STATE.pendingRestore.rows.length;
+    html += '<div class="banner danger" style="margin-top:10px;">Restaurer cette sauvegarde (' + n + ' élément(s), du ' + esc(STATE.pendingRestore.exportedAtLabel || "?") + ') ? Cela REMPLACE définitivement toutes les données actuellement sur cet appareil (profils, historique, calibrations).</div>' +
+      '<div style="display:flex; gap:10px; margin-top:10px;">' +
+      '<button class="btn primary" id="confirmRestoreBtn" type="button" style="flex:1;"' + (STATE.backupBusy ? " disabled" : "") + '>Confirmer le remplacement</button>' +
+      '<button class="btn secondary" id="cancelRestoreBtn" type="button" style="flex:1;"' + (STATE.backupBusy ? " disabled" : "") + '>Annuler</button>' +
+      '</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
 function renderProfil() {
   var creatingNew = STATE.profileFormMode === "new" || !STATE.profile;
   var p = creatingNew ? defaultProfile() : STATE.profile;
   ensureRackDraftInitialized(p);
   var html = renderProfileSwitcher();
+  // Carte sauvegarde/restauration placée AVANT le formulaire de profil et
+  // affichée même sans profil créé (demande explicite : pouvoir restaurer
+  // une sauvegarde juste après avoir réinstallé l'app, avant même de
+  // recréer un profil -- voir renderBackupCard).
+  html += renderBackupCard();
   html += '<div class="card">' +
     '<h2>' + (creatingNew ? "Nouveau profil" : "Profil de " + esc(p.name || "")) + '</h2>' +
     '<div class="sub">Ces réglages déterminent les exercices disponibles et les charges utilisées. Le choix d\'anneaux arrivera dans une future mise à jour.</div>' +
@@ -4981,6 +5060,84 @@ function renderProfil() {
   return html;
 }
 
+/* --- Sauvegarde / Restauration (logique) --- */
+
+async function handleExportBackup() {
+  if (STATE.backupBusy) return;
+  STATE.backupBusy = true;
+  render();
+  try {
+    var rows = await STATE.db.exportAll();
+    var payload = { fonte_backup_version: 1, exported_at: new Date().toISOString(), rows: rows };
+    var blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+    var dateStr = new Date().toISOString().slice(0, 10);
+    await STATE.downloadsCap.save({ filename: "fonte-sauvegarde-" + dateStr + ".json", data: blob });
+    showToast("Sauvegarde exportée (" + rows.length + " élément(s)).");
+  } catch (e) {
+    console.error(e);
+    showToast("Échec de l'export de la sauvegarde.");
+  }
+  STATE.backupBusy = false;
+  render();
+}
+
+// Lit le fichier choisi et VALIDE son format avant d'afficher la carte de
+// confirmation (voir renderBackupCard) : n'écrase rien tant que
+// l'utilisateur n'a pas explicitement confirmé (demande "bouton... annuler
+// en cas de fausse manip", même logique que la suppression de profil).
+function handleRestoreFileSelected(file) {
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    var parsed;
+    try { parsed = JSON.parse(String(reader.result || "")); }
+    catch (e) { showToast("Fichier illisible : ce n'est pas une sauvegarde Fonte valide."); return; }
+    if (!parsed || parsed.fonte_backup_version !== 1 || !Array.isArray(parsed.rows)) {
+      showToast("Fichier illisible : ce n'est pas une sauvegarde Fonte valide.");
+      return;
+    }
+    var label = "?";
+    try { label = new Date(parsed.exported_at).toLocaleString("fr-FR"); } catch (e) {}
+    STATE.pendingRestore = { rows: parsed.rows, exportedAtLabel: label };
+    render();
+  };
+  reader.onerror = function () { showToast("Échec de la lecture du fichier."); };
+  reader.readAsText(file);
+}
+
+async function handleConfirmRestore() {
+  if (!STATE.pendingRestore || STATE.backupBusy) return;
+  STATE.backupBusy = true;
+  render();
+  try {
+    await STATE.db.importAll(STATE.pendingRestore.rows);
+    STATE.pendingRestore = null;
+    // Ré-initialise tout l'état en mémoire à partir des données restaurées
+    // (profils/profil actif/historique en cache) plutôt que de ne rafraîchir
+    // qu'un fragment -- une restauration remplace tout, l'état affiché doit
+    // suivre intégralement (voir init()).
+    STATE._historyCache = null;
+    STATE.profiles = await migrateLegacySingleProfileIfNeeded();
+    // activeProfileId forcé à null avant l'appel : switchActiveProfile()
+    // ignore silencieusement tout id déjà "actif" (voir sa définition), or
+    // l'id restauré peut coïncider par hasard avec celui d'avant la
+    // restauration sans que ce soit le même profil (données remplacées
+    // entre-temps) -- on force donc un vrai rechargement.
+    STATE.activeProfileId = null;
+    STATE.profile = null;
+    var storedId = readStoredActiveProfileId();
+    var restoredIds = Object.keys(STATE.profiles);
+    var targetId = (storedId && STATE.profiles[storedId]) ? storedId : (restoredIds[0] || null);
+    if (targetId) { await switchActiveProfile(targetId); } else { render(); }
+    showToast("Sauvegarde restaurée.");
+  } catch (e) {
+    console.error(e);
+    showToast("Échec de la restauration.");
+  }
+  STATE.backupBusy = false;
+  render();
+}
+
 function renderProfileDeleteCard(p) {
   var confirming = STATE.profileDeleteConfirmId === p.id;
   var html = '<div class="card">' + '<h2>Supprimer ce profil</h2>' +
@@ -5046,6 +5203,20 @@ function syncRackDraftFromDom() {
 }
 
 function attachProfilEvents() {
+  var exportBtn = $("#exportBackupBtn"); if (exportBtn) exportBtn.addEventListener("click", handleExportBackup);
+  var restoreBtn = $("#restoreBackupBtn"); if (restoreBtn) restoreBtn.addEventListener("click", function () {
+    var fileInput = $("#restoreBackupFile"); if (fileInput) fileInput.click();
+  });
+  var fileInput = $("#restoreBackupFile"); if (fileInput) fileInput.addEventListener("change", function () {
+    handleRestoreFileSelected(fileInput.files && fileInput.files[0]);
+    fileInput.value = "";
+  });
+  var confirmRestore = $("#confirmRestoreBtn"); if (confirmRestore) confirmRestore.addEventListener("click", handleConfirmRestore);
+  var cancelRestore = $("#cancelRestoreBtn"); if (cancelRestore) cancelRestore.addEventListener("click", function () {
+    STATE.pendingRestore = null;
+    render();
+  });
+
   var sound = $("#f_sound"); if (sound) sound.addEventListener("change", function () { STATE.soundOn = sound.checked; try { localStorage.setItem("fonte_sound", STATE.soundOn ? "1" : "0"); } catch (e) {} });
   var countEl = $("#f_count"); if (countEl) countEl.addEventListener("change", updateNoPullOptionsWarning);
   var pullEl = $("#f_pullup"); if (pullEl) pullEl.addEventListener("change", updateNoPullOptionsWarning);
