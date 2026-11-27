@@ -3316,10 +3316,47 @@ function beep(freq, durMs) {
     osc.frequency.value = freq || 880; osc.type = "sine";
     osc.connect(gain); gain.connect(ctx.destination);
     gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02);
+    // Volume augmenté (demande explicite "augmente le volume du bip") :
+    // 0.15 -> 0.45 (x3). Reste sous 1.0 pour éviter toute saturation/
+    // écrêtage audible sur les haut-parleurs de téléphone.
+    gain.gain.exponentialRampToValueAtTime(0.45, ctx.currentTime + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (durMs || 150) / 1000);
     osc.start(); osc.stop(ctx.currentTime + (durMs || 150) / 1000 + 0.02);
   } catch (e) { /* audio indisponible : silencieux */ }
+}
+
+/* --- Wake Lock (écran actif pendant la séance) ---
+   Demande explicite : "fait en sorte que l'écran reste actif pendant la
+   séance et que le téléphone ne passe pas en veille". Aucune trace de
+   Wake Lock API dans le code existant : ajouté ici en entier. L'API est
+   perdue automatiquement par le navigateur dès que l'onglet passe en
+   arrière-plan (changement d'app, écran verrouillé) -- on la redemande donc
+   sur "visibilitychange" tant qu'un minuteur est actif et non en pause,
+   plutôt que de supposer qu'elle reste acquise toute la séance. Support
+   partiel (pas iOS Safari avant 16.4, pas tous les navigateurs) : échec
+   silencieux, la séance continue normalement sans ce confort. */
+var _wakeLock = null;
+function requestWakeLock() {
+  if (!("wakeLock" in navigator)) return;
+  try {
+    navigator.wakeLock.request("screen").then(function (wl) {
+      _wakeLock = wl;
+      wl.addEventListener("release", function () { _wakeLock = null; });
+    }).catch(function () { /* refusé par le navigateur/l'OS : silencieux */ });
+  } catch (e) { /* indisponible : silencieux */ }
+}
+function releaseWakeLock() {
+  if (_wakeLock) {
+    try { _wakeLock.release().catch(function () {}); } catch (e) { /* ignore */ }
+    _wakeLock = null;
+  }
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && STATE.timer && STATE.timer.active && STATE.timer.running) {
+      requestWakeLock();
+    }
+  });
 }
 
 function startTimer(session) {
@@ -3346,6 +3383,7 @@ function startTimer(session) {
   } else {
     STATE.timer = { active: true, mode: fmt, round: 1, totalRounds: session.timing.rounds, exIdx: 0, slotElapsed: 0, running: true, phase: "work" };
   }
+  requestWakeLock();
   render();
   tickTimer();
 }
@@ -3353,6 +3391,7 @@ function startTimer(session) {
 function stopTimer() {
   if (STATE.timer) { STATE.timer.active = false; clearTimeout(STATE.timer._handle); }
   STATE.timer = null;
+  releaseWakeLock();
 }
 
 // Annonce une transition clé du minuteur à un lecteur d'écran (demande
@@ -3405,10 +3444,29 @@ function timerStep() {
       }
     }
   } else {
+    // Format "interval" (40/20) uniquement : amrap/complex sont déjà traités
+    // par les branches ci-dessus. Bugs corrigés ici (demande explicite) :
+    // 1) aucun bip ne marquait la fin de la fenêtre d'effort à 40s (seul le
+    //    bip de fin de TOUR à 60s existait) ; 2) un seul bip sonnait "3
+    //    secondes avant la fin", jamais répété pour un vrai décompte ; 3) le
+    //    temps affiché pendant la récupération montrait l'exercice en cours
+    //    déjà fini, pas le suivant (voir renderTimerView) ; 4) l'affichage
+    //    du temps restant mélangeait les 60s du tour entier avec les 40s
+    //    réelles de la phase d'effort (voir renderTimerView).
+    var oldPhase = t.phase;
     t.slotElapsed += 1;
-    var slotLen = 60;
-    if (t.mode === "interval") {
-      t.phase = t.slotElapsed <= 40 ? "work" : "rest";
+    var slotLen = 60, workLen = 40;
+    if (oldPhase !== "rest" && t.slotElapsed === workLen) {
+      // Fin des 40s d'effort : bascule en récupération ET bip de fin
+      // d'intervalle (demande explicite : "pense aux bip de fin de chaques
+      // intervalles de temps", pas seulement à la fin du tour complet de
+      // 60s plus bas).
+      t.phase = "rest";
+      beep(1046, 150);
+      var upcomingEx = s.exercises[(t.exIdx + 1) % s.exercises.length];
+      announceTimer("Récupération. Prépare-toi : " + (upcomingEx ? upcomingEx.name : "exercice suivant") + ".");
+    } else {
+      t.phase = t.slotElapsed <= workLen ? "work" : "rest";
     }
     if (t.slotElapsed >= slotLen) {
       t.slotElapsed = 0; t.phase = "work";
@@ -3420,9 +3478,17 @@ function timerStep() {
       beep(1046, 180);
       var nextEx = s.exercises[t.exIdx];
       announceTimer("Tour " + t.round + ". " + (nextEx ? nextEx.name : "Exercice suivant") + ".");
-    } else if (slotLen - t.slotElapsed === 3 && t.mode !== "amrap") {
-      beep(660, 100);
-      announceTimer("Encore 3 secondes.");
+    } else {
+      // Décompte sonore des 3 DERNIÈRES secondes de CHAQUE intervalle de
+      // temps (effort ET récupération), pas uniquement de la fin du tour de
+      // 60s (demande explicite : "met un bip sur les 3 dernières secondes
+      // de l'intervalle").
+      var phaseEnd = t.phase === "work" ? workLen : slotLen;
+      var remaining = phaseEnd - t.slotElapsed;
+      if (remaining >= 1 && remaining <= 3) {
+        beep(660, 90);
+        if (remaining === 3) announceTimer("Encore 3 secondes.");
+      }
     }
   }
   return false;
@@ -3494,6 +3560,7 @@ function computeActualSessionOutcome(t, session) {
 
 function finishTimer() {
   beep(1318, 300);
+  releaseWakeLock();
   announceTimer("Séance terminée.");
   var outcome = computeActualSessionOutcome(STATE.timer, STATE.currentSession);
   STATE.timer = null;
@@ -3591,13 +3658,35 @@ function renderTimerView() {
       html += '<button class="btn primary big" id="roundDoneBtn" type="button">✓ Tour terminé — récupération</button>';
     }
   } else {
-    var slotRemain = 60 - t.slotElapsed;
+    // Format "interval" (40/20) uniquement (voir timerStep). Décompte
+    // affiché propre à la PHASE en cours (40s d'effort, puis 20s de
+    // récupération) plutôt que le temps restant sur les 60s du tour entier
+    // -- corrige un affichage trompeur (demande explicite : "modifie le
+    // minuteur 40/20... n'affiche pas de réelle repos sur les 20 secondes") :
+    // avant ce correctif, le nombre affiché pendant l'effort comptait à
+    // rebours depuis 60 (donc 20s de "temps en trop" non représentatif des
+    // 40s réelles de travail), et l'anneau de progression ne bouclait
+    // jamais réellement par phase.
+    var workLen = 40, slotLen = 60;
+    var phaseLen = t.phase === "work" ? workLen : (slotLen - workLen);
+    var phaseElapsed = t.phase === "work" ? t.slotElapsed : (t.slotElapsed - workLen);
+    var phaseRemain = phaseLen - phaseElapsed;
     var phaseLabel = t.mode === "interval" ? (t.phase === "work" ? "Effort" : "Récupération") : "Effort";
     html += '<div class="timer-wrap">' +
       '<div class="timer-phase ' + (t.phase === "rest" ? "rest" : "work") + '">' + esc(FORMAT_LABELS[t.mode]) + ' · tour ' + t.round + '/' + t.totalRounds + ' · ' + phaseLabel + '</div>' +
-      renderTimerRing(t.slotElapsed / 60, t.phase, '<div class="timer-big tabular">' + fmtMMSS(slotRemain) + '</div>') +
+      renderTimerRing(phaseElapsed / phaseLen, t.phase, '<div class="timer-big tabular">' + fmtMMSS(phaseRemain) + '</div>') +
       '</div>';
-    html += renderExerciseItem(s.exercises[t.exIdx], t.exIdx + 1, true);
+    if (t.phase === "rest") {
+      // Pendant les 20s de récupération, on affiche l'exercice SUIVANT (pas
+      // celui qui vient d'être terminé) pour pouvoir s'y préparer (demande
+      // explicite : "afficher aussi sur les 40/20 l'exercice suivant
+      // pendant le repos pour pouvoir se préparer").
+      var upcomingIdx = (t.exIdx + 1) % s.exercises.length;
+      html += '<div class="timer-sub" style="margin:-4px 0 10px;">Prochain exercice :</div>';
+      html += renderExerciseItem(s.exercises[upcomingIdx], upcomingIdx + 1, true);
+    } else {
+      html += renderExerciseItem(s.exercises[t.exIdx], t.exIdx + 1, true);
+    }
     /* Le décompte avance tout seul (peu d'interaction requise), mais on
        garde un moyen de revenir en arrière ou de sauter en avance si besoin
        en plein effort — demande utilisateur ("ajoute des boutons retour en
@@ -3632,7 +3721,7 @@ function renderTimerInPlace() {
 function attachTimerEvents() {
   var p = $("#pauseBtn"); if (p) p.addEventListener("click", function () {
     STATE.timer.running = !STATE.timer.running;
-    if (STATE.timer.running) tickTimer();
+    if (STATE.timer.running) { tickTimer(); requestWakeLock(); } else { releaseWakeLock(); }
     renderTimerInPlace();
   });
   var end = $("#endSessionBtn"); if (end) end.addEventListener("click", function () {
