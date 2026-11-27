@@ -49,49 +49,44 @@ jobs:
 
       # Clé de débogage STABLE (demande explicite : "conserver l'historique
       # et les données" lors d'une mise à jour). Sans ce correctif, chaque
-      # exécution de ce workflow sur une machine GitHub Actions neuve
-      # générait une clé de débogage ALÉATOIRE différente à chaque fois (le
-      # plugin Android Gradle en crée une par défaut dans ~/.android/ si
-      # elle n'existe pas) : Android refuse alors d'installer un nouvel APK
-      # par-dessus l'ancien (signatures différentes), ce qui impose une
+      # exécution de ce workflow sur une machine GitHub Actions neuve produit
+      # un APK signé avec un certificat de débogage régénéré à la volée
+      # ("CN=Android Debug", différent à chaque run -- confirmé en pratique :
+      # deux tentatives précédentes de forcer le fichier ~/.android/
+      # debug.keystore AVANT la compilation n'ont rien changé au certificat
+      # du build final, quel que soit son format JKS/PKCS12 -- quelque chose
+      # dans la chaîne d'outils Android régénère ce fichier PENDANT le build
+      # lui-même). Android refuse d'installer un nouvel APK par-dessus
+      # l'ancien dès que la signature diffère, ce qui impose une
       # désinstallation préalable -> perte de l'historique/des données
-      # locales (IndexedDB). En copiant ICI une clé fixe, committée une fois
-      # pour toutes (ci/debug.keystore, alias/mot de passe standards
-      # "androiddebugkey"/"android"), à l'emplacement par défaut que le
-      # plugin Android Gradle utilise pour la config de signature "debug",
-      # tous les APK de test produits par ce workflow sont désormais signés
-      # À L'IDENTIQUE d'un build à l'autre -- une mise à jour s'installera
-      # par-dessus l'ancienne, EN CONSERVANT les données (à partir du
-      # premier build qui utilise cette clé ; l'app déjà installée avant ce
-      # changement nécessite encore une dernière désinstallation ponctuelle,
-      # voir le bouton "Sauvegarde / Restauration" de l'onglet Profil pour
-      # ne rien perdre à cette occasion précise).
-      - name: Installer une clé de débogage stable (mises à jour sans perte de données)
+      # locales (IndexedDB).
+      #
+      # Correctif robuste : plutôt que de dépendre de l'emplacement par
+      # défaut (manifestement pas fiable ici), on définit EXPLICITEMENT la
+      # configuration de signature "debug" dans android/app/build.gradle,
+      # en pointant vers notre clé committée une fois pour toutes
+      # (ci/debug.keystore, copiée ici sous le module app). Le plugin
+      # Android Gradle crée TOUJOURS implicitement un objet
+      # "signingConfigs.debug" (même sans bloc signingConfigs{} déclaré), et
+      # le buildType "debug" l'utilise par défaut -- on se contente donc de
+      # réaffecter ses 4 propriétés en toute fin de build.gradle, sans
+      # toucher au reste du fichier généré par Capacitor.
+      - name: Configurer la clé de débogage stable dans build.gradle (mises à jour sans perte de données)
         run: |
-          mkdir -p ~/.android
-          cp ci/debug.keystore ~/.android/debug.keystore
-          # Vérifié en pratique (premier essai de ce correctif) : copier
-          # UNIQUEMENT vers ~/.android/ (emplacement par défaut du plugin
-          # Android Gradle) n'a pas suffi -- l'APK obtenu restait signé avec
-          # le certificat générique "CN=Android Debug" du SDK Android
-          # préinstallé sur la machine GitHub Actions, preuve que le gabarit
-          # Android généré par `cap add android` référence un AUTRE
-          # debug.keystore (probablement bundlé dans le SDK/l'image, ou
-          # explicitement dans android/app/build.gradle). On écrase donc ICI
-          # tout fichier nommé "debug.keystore" déjà présent où que ce soit
-          # sur la machine (projet généré ET SDK Android lui-même) par notre
-          # clé fixe -- robuste sans dépendre du mécanisme exact utilisé en
-          # interne.
-          SEARCH_DIRS="$HOME/.android android ${ANDROID_HOME:-} ${ANDROID_SDK_ROOT:-} /usr/local/lib/android"
-          for d in $SEARCH_DIRS; do
-            [ -d "$d" ] || continue
-            find "$d" -iname "debug.keystore" 2>/dev/null
-          done | sort -u | while read -r f; do
-            echo "Remplacement de : $f"
-            cp ci/debug.keystore "$f"
-          done
-          echo "--- Empreinte de la clé de débogage effectivement en place (~/.android) ---"
-          keytool -list -v -keystore ~/.android/debug.keystore -storepass android 2>&1 | grep -E "Owner|SHA256"
+          cp ci/debug.keystore android/app/ci-debug.keystore
+          {
+            echo ""
+            echo "// --- Clé de débogage stable (ajouté par .github/workflows/android.yml) ---"
+            echo "// Permet aux APK produits par ce workflow CI de s'installer par-dessus une"
+            echo "// version précédente en conservant les données locales de l'app (voir le"
+            echo "// commentaire dans le workflow pour le contexte complet)."
+            echo "android.signingConfigs.debug.storeFile = file('ci-debug.keystore')"
+            echo "android.signingConfigs.debug.storePassword = 'android'"
+            echo "android.signingConfigs.debug.keyAlias = 'androiddebugkey'"
+            echo "android.signingConfigs.debug.keyPassword = 'android'"
+          } >> android/app/build.gradle
+          echo "--- android/app/build.gradle après patch (dernières lignes) ---"
+          tail -15 android/app/build.gradle
 
       - name: Compiler l'APK (debug — installable directement, non signé)
         working-directory: capacitor/android
