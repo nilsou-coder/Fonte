@@ -70,10 +70,38 @@ jobs:
         run: |
           mkdir -p ~/.android
           cp ci/debug.keystore ~/.android/debug.keystore
+          # Vérifié en pratique (premier essai de ce correctif) : copier
+          # UNIQUEMENT vers ~/.android/ (emplacement par défaut du plugin
+          # Android Gradle) n'a pas suffi -- l'APK obtenu restait signé avec
+          # le certificat générique "CN=Android Debug" du SDK Android
+          # préinstallé sur la machine GitHub Actions, preuve que le gabarit
+          # Android généré par `cap add android` référence un AUTRE
+          # debug.keystore (probablement bundlé dans le SDK/l'image, ou
+          # explicitement dans android/app/build.gradle). On écrase donc ICI
+          # tout fichier nommé "debug.keystore" déjà présent où que ce soit
+          # sur la machine (projet généré ET SDK Android lui-même) par notre
+          # clé fixe -- robuste sans dépendre du mécanisme exact utilisé en
+          # interne.
+          SEARCH_DIRS="$HOME/.android android ${ANDROID_HOME:-} ${ANDROID_SDK_ROOT:-} /usr/local/lib/android"
+          for d in $SEARCH_DIRS; do
+            [ -d "$d" ] || continue
+            find "$d" -iname "debug.keystore" 2>/dev/null
+          done | sort -u | while read -r f; do
+            echo "Remplacement de : $f"
+            cp ci/debug.keystore "$f"
+          done
+          echo "--- Empreinte de la clé de débogage effectivement en place (~/.android) ---"
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android 2>&1 | grep -E "Owner|SHA256"
 
       - name: Compiler l'APK (debug — installable directement, non signé)
         working-directory: capacitor/android
         run: ./gradlew assembleDebug
+
+      - name: Vérifier l'empreinte de signature de l'APK produit
+        run: |
+          APK_PATH=$(ls android/app/build/outputs/apk/debug/*.apk | head -1)
+          echo "--- Empreinte du certificat ayant réellement signé l'APK ---"
+          keytool -printcert -jarfile "$APK_PATH" 2>&1 | grep -E "Owner|SHA256"
 
       - name: Publier l'APK comme fichier téléchargeable
         uses: actions/upload-artifact@v4
