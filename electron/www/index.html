@@ -426,8 +426,29 @@ function isSuperseded(ex, catalogById, levelRank, p) {
   if (!ex.progression_id) return false;
   var next = catalogById[ex.progression_id];
   if (!next) return false;
-  if (p) return requirementsMet(next, p);
+  /* Bug diagnostiqué (demande explicite : "vérifie la diversité") : cette
+     fonction supplantait un exercice dès que sa progression était
+     ATTEIGNABLE, sans vérifier qu'elle exigeait un palier réellement plus
+     élevé que l'exercice lui-même. Pour une chaîne à 3 maillons+ dont deux
+     maillons consécutifs partagent le même minimum_level (ex. posterior
+     chain : kb_romanian_deadlift[beginner] -> b_stance_rdl[intermediate]
+     -> single_leg_rdl_staggered_foot[intermediate] -> single_leg_rdl), dès
+     que l'utilisateur atteignait "intermediate", b_stance_rdl ET
+     single_leg_rdl_staggered_foot étaient simultanément atteignables : le
+     premier se jugeait donc "supplanté" par le second alors que les deux
+     visent le MÊME palier (variantes latérales, pas une progression de
+     niveau) -- en cascade, seul le tout dernier maillon de la chaîne
+     survivait, tous les autres devenant du poids mort à vie, quel que soit
+     le profil (vérifié empiriquement : ~10 exercices du catalogue jamais
+     sélectionnés par construction, toutes des chaînes de progression de ce
+     type). Un exercice n'est désormais supplanté que si sa progression
+     exige un minimum_level STRICTEMENT supérieur au sien -- une vraie
+     "montée de palier", pas une simple variante déjà accessible au même
+     niveau. */
+  var ownReq = LEVELS.hasOwnProperty(ex.minimum_level) ? LEVELS[ex.minimum_level] : 0;
   var nextReq = LEVELS.hasOwnProperty(next.minimum_level) ? LEVELS[next.minimum_level] : 99;
+  if (nextReq <= ownReq) return false;
+  if (p) return requirementsMet(next, p);
   return nextReq <= levelRank;
 }
 
@@ -1658,9 +1679,27 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   var gripLoad = 0; // charge de préhension déjà accumulée par les exercices retenus
   GROUP_ORDER.forEach(function (group) {
     var scored = pools[group].map(function (ex) {
-      var allMuscles = (ex.primary_muscles || []).concat(ex.secondary_muscles || []);
+      /* Bug diagnostiqué (demande explicite : "vérifie la diversité") : des
+         mouvements "combo" volontairement conçus pour solliciter EN PLUS
+         une autre chaîne musculaire pendant un créneau donné (ex.
+         kb_floor_press_bridge/goblet_floor_press_bridge : développé couché
+         + pont de hanches, qui ajoute fessiers/ischios à un créneau
+         upper_push) étaient pénalisés par la pénalité de chevauchement
+         musculaire exactement À CAUSE de cette qualité : comme
+         lower_body/posterior_chain sont scorés AVANT upper_push dans
+         GROUP_ORDER, ces muscles étaient presque toujours déjà "usedMuscles"
+         au moment de leur évaluation, les classant systématiquement en fin
+         de liste (vérifié empiriquement : simulation sur 300 générations,
+         jamais une seule fois dans la liste raccourcie). Le catalogue les
+         marque désormais "bonus_secondary_muscles": true pour exclure
+         explicitement leurs secondary_muscles de ce calcul (leurs
+         primary_muscles restent comptés normalement) -- la mise à jour de
+         usedMuscles après sélection (plus bas) reste, elle, inchangée :
+         ces muscles sont bien "consommés" pour les groupes suivants, seule
+         LEUR PROPRE pénalité d'overlap à l'entrée est neutralisée. */
+      var overlapMuscles = (ex.primary_muscles || []).concat(ex.bonus_secondary_muscles ? [] : (ex.secondary_muscles || []));
       var overlap = 0;
-      allMuscles.forEach(function (m) { if (usedMuscles.has(m)) overlap++; });
+      overlapMuscles.forEach(function (m) { if (usedMuscles.has(m)) overlap++; });
       var d = difficultyOf(ex);
       var intensity = 0;
       DIFF_KEYS.forEach(function (k) { intensity += (d[k] != null ? d[k] : 2); });

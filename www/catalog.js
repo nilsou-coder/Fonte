@@ -2228,7 +2228,8 @@ const EXERCISE_CATALOG = [
     },
     "minimum_level": "advanced",
     "compatible_formats": [
-      "emom"
+      "amrap",
+      "interval"
     ],
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "active",
@@ -3168,7 +3169,8 @@ const EXERCISE_CATALOG = [
     },
     "minimum_level": "advanced",
     "compatible_formats": [
-      "emom"
+      "amrap",
+      "interval"
     ],
     "eligible_as_primary_family_exercise": true,
     "catalog_status": "advanced_unlock_after_guided_success",
@@ -11578,6 +11580,7 @@ const EXERCISE_CATALOG = [
       "obliques",
       "ischio_jambiers"
     ],
+    "bonus_secondary_muscles": true,
     "equipment_requirements": [
       "kettlebell:1",
       "floor"
@@ -11661,6 +11664,7 @@ const EXERCISE_CATALOG = [
       "dentelé_anterieur",
       "ischio_jambiers"
     ],
+    "bonus_secondary_muscles": true,
     "equipment_requirements": [
       "kettlebell:1",
       "floor"
