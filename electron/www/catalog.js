@@ -824,7 +824,7 @@ const EXERCISE_CATALOG = [
       "grip": 2,
       "stability": 3
     },
-    "minimum_level": "beginner",
+    "minimum_level": "intermediate",
     "compatible_formats": [
       "emom",
       "amrap",
@@ -2911,7 +2911,7 @@ const EXERCISE_CATALOG = [
       "grip": 4,
       "stability": 4
     },
-    "minimum_level": "beginner",
+    "minimum_level": "intermediate",
     "compatible_formats": [
       "emom",
       "amrap",
@@ -2995,7 +2995,7 @@ const EXERCISE_CATALOG = [
       "grip": 5,
       "stability": 3
     },
-    "minimum_level": "beginner",
+    "minimum_level": "intermediate",
     "compatible_formats": [
       "emom",
       "amrap",
@@ -3119,6 +3119,7 @@ const EXERCISE_CATALOG = [
       "obliques",
       "grip"
     ],
+    "bonus_secondary_muscles": true,
     "equipment_requirements": [
       "kettlebell:1",
       "clear_non_slip_floor_space"
@@ -3427,7 +3428,7 @@ const EXERCISE_CATALOG = [
       "grip": 1,
       "stability": 4
     },
-    "minimum_level": "beginner",
+    "minimum_level": "intermediate",
     "compatible_formats": [
       "emom",
       "amrap",
