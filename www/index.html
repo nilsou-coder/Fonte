@@ -634,9 +634,7 @@ function loadSafetyCategory(ex) {
    catégories (18 -> 28, soit +56%) pour corriger ce cas réel, tout en
    restant nettement sous les catégories de mouvements composés
    (presse/squat/hanche), car le gainage en rotation/isolation reste
-   volontairement plus prudent sur la charge par nature. shoulder_mobility
-   (halo) reste inchangé : ce n'est pas un plafond de force, c'est un
-   repère fixe de mobilité d'épaule, indépendant du niveau par conception.
+   volontairement plus prudent sur la charge par nature.
 
    DEUXIÈME RELEVÉ, ciblé cette fois (demande explicite : "sois plus libre
    sur les tirages lourds") : pull_bilateral/pull_unilateral/
@@ -646,7 +644,26 @@ function loadSafetyCategory(ex) {
    selon la catégorie). Les autres catégories ne sont PAS concernées par ce
    deuxième relevé : le diagnostic (voir shortlistSize et
    COMPLEXITY_PENALTY_WEIGHTS plus bas) a confirmé que le plafond en kg
-   n'était déjà plus le facteur limitant ailleurs que sur le tirage. */
+   n'était déjà plus le facteur limitant ailleurs que sur le tirage.
+
+   TROISIÈME RELEVÉ (demande explicite : "ajuste le plafond de sécurité de
+   charge selon le niveau") : shoulder_mobility (halo) et
+   shoulder_isolation_light (élévations latérale/frontale/oiseau) étaient
+   les deux seules catégories figées au même plafond à tous les niveaux,
+   initialement par choix délibéré ("indépendant du niveau par conception"
+   / "très petites charges, quel que soit le niveau"). Diagnostiqué en
+   vérifiant la diversité des exercices générés : ce plafond fixe rendait
+   ces mouvements STRUCTURELLEMENT inatteignables pour la quasi-totalité
+   des profils réels (une kettlebell "légère" courante de 12-16kg dépasse
+   déjà 8-12kg), quel que soit le niveau déclaré -- pas seulement pour les
+   profils avancés/lourds visés par l'intention d'origine. Rendus
+   progressifs à leur tour, avec une progression MODÉRÉE (volontairement
+   plus restreinte que core_light) : ces mouvements restent par nature
+   exposés à l'excès de charge (bras tendu, levier long, stabilisateurs de
+   l'épaule plus lents à progresser que la force générale) même chez un
+   avancé en force sur les mouvements composés -- la marge de progression
+   reflète une tolérance un peu plus grande avec l'expérience technique,
+   pas une charge "lourde" comparable aux autres catégories. */
 var LOAD_SAFETY_CEILING_KG = {
   press_overhead_unilateral: { beginner: 18, intermediate: 24, advanced: 36 },
   push_bilateral: { beginner: 24, intermediate: 32, advanced: 48 },
@@ -662,13 +679,15 @@ var LOAD_SAFETY_CEILING_KG = {
   lunge_loaded: { beginner: 18, intermediate: 26, advanced: 40 },
   carry: { beginner: 28, intermediate: 36, advanced: 56 },
   core_light: { beginner: 14, intermediate: 18, advanced: 28 },
-  shoulder_mobility: { beginner: 12, intermediate: 12, advanced: 12 },
-  // Élévations d'épaule en isolation (latérale/frontale/oiseau) : plafond
-  // fixe et volontairement bas à tous les niveaux (demande explicite,
-  // "très petites charges") — légèrement sous shoulder_mobility, ces
-  // mouvements étant encore plus exposés à l'excès de charge (bras tendu,
-  // levier long) que le halo.
-  shoulder_isolation_light: { beginner: 8, intermediate: 8, advanced: 8 }
+  // Halo (shoulder_mobility) : repère de mobilité d'épaule, pas un plafond
+  // de force au même sens que les autres catégories -- progression
+  // volontairement modérée (voir TROISIÈME RELEVÉ ci-dessus).
+  shoulder_mobility: { beginner: 12, intermediate: 14, advanced: 17 },
+  // Élévations d'épaule en isolation (latérale/frontale/oiseau) : charge
+  // volontairement légère par nature à tout niveau (bras tendu, levier
+  // long) -- progression modérée, sous shoulder_mobility (voir TROISIÈME
+  // RELEVÉ ci-dessus).
+  shoulder_isolation_light: { beginner: 8, intermediate: 10, advanced: 13 }
 };
 
 /* Vérifié contre les vraies données retrouvées (export de
