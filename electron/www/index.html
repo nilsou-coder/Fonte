@@ -709,6 +709,18 @@ var LOAD_SAFETY_CEILING_KG = {
    explicite), donc volontairement absents de cette liste. */
 var DUMBBELL_INCOMPATIBLE_IDS = ["two_hand_kb_swing", "single_arm_kb_swing", "kb_clean", "kb_snatch", "american_swing", "bottoms_up_press"];
 
+// "Enlève les tractions pour un profil féminin débutant, c'est beaucoup
+// trop dur" (demande explicite) : un pull-up strict exige une force de
+// tirage vertical relative au poids de corps -- sans charge kettlebell à
+// réduire pour compenser (mouvement au poids de corps) -- que l'écart de
+// force moyen mesuré (SEX_STRENGTH_FACTOR_BY_BUCKET "upper_body" = 0.62)
+// rend quasiment hors de portée à ce stade. Ne couvre QUE les variantes
+// dynamiques strictes (traction complète) ; les progressions vers la
+// traction (negative_pull_up, scapular_pull_up, dead_hang -- déjà
+// réservées à l'intermédiaire+ par ailleurs) restent proposées : c'est
+// précisément le chemin pour construire cette force avant d'y revenir.
+var STRICT_PULL_UP_IDS = ["pull_up", "chin_up", "neutral_grip_pull_up", "wide_grip_pull_up", "commando_pull_up"];
+
 function requirementsMet(ex, p) {
   // Rack multi-poids (voir effectiveKbProfile) : substitue
   // kettlebellWeightKg/kettlebellCount par le poids du rack choisi pour CET
@@ -808,6 +820,10 @@ function requirementsMet(ex, p) {
   // selon le profil actif et la zone du corps sollicitée. Suit le niveau
   // de FORCE (strengthLevel), pas le niveau technique.
   if (safetyCeilings && usesKettlebellLoad(ex, p, strengthLevel) && p.kettlebellWeightKg >= safetyCeilings[strengthLevel] * sexStrengthFactor(p.sex, ex.group)) return false;
+  // Voir STRICT_PULL_UP_IDS ci-dessus (demande explicite, profil
+  // féminin + niveau de FORCE débutant -- pas niveau technique, c'est bien
+  // une question de capacité/force, pas de complexité du mouvement).
+  if (p.sex === "femme" && strengthLevel === "beginner" && STRICT_PULL_UP_IDS.indexOf(ex.id) !== -1) return false;
   if ((p.exerciseRestrictions || []).indexOf(ex.id) !== -1) return false;
   return true;
 }
@@ -954,13 +970,25 @@ function movementFamilyForExercise(ex) {
    référence) : facilite les tests et s'accorde avec le reste de l'appli,
    qui ne mute jamais STATE.profile en place (voir handleToggleBlockExercise
    et consorts : clone + réassignation). */
-function applyMovementFamilyFeedback(movementFamilyProfile, exerciseId, loadFit, catalogById) {
+function applyMovementFamilyFeedback(movementFamilyProfile, exerciseId, loadFit, catalogById, perceivedDifficulty) {
   var ex = catalogById && catalogById[exerciseId];
   if (!ex) return movementFamilyProfile;
   var family = movementFamilyForExercise(ex);
   if (!family) return movementFamilyProfile;
-  var delta = { too_light: 1, good: 0, too_heavy: -1 }[loadFit];
-  if (delta == null) return movementFamilyProfile;
+  // "Les retours de charge ET de force sur un mouvement impactent tous les
+  // mouvements similaires" (demande explicite) : la difficulté perçue
+  // (perceived_difficulty -- "la force", trop facile/bien calibré/trop dur)
+  // alimente désormais le même profil de famille que la charge (load_fit),
+  // pas seulement cette dernière. Quand les deux sont fournis, on moyenne
+  // les deux signaux (un seul retour par exercice ne doit pas peser deux
+  // fois plus qu'avant si les deux pointent dans le même sens) ; si un seul
+  // des deux est exploitable, on garde celui-là seul -- jamais de blocage
+  // total si l'un des deux champs est absent (anciens enregistrements).
+  var loadDelta = { too_light: 1, good: 0, too_heavy: -1 }[loadFit];
+  var effortDelta = { too_easy: 1, well_calibrated: 0, too_hard: -1 }[perceivedDifficulty];
+  var deltas = [loadDelta, effortDelta].filter(function (d) { return d != null; });
+  if (!deltas.length) return movementFamilyProfile;
+  var delta = deltas.reduce(function (a, b) { return a + b; }, 0) / deltas.length;
   var next = Object.assign({}, movementFamilyProfile);
   var cur = next[family] || { score: 0, samples: 0 };
   var alpha = cur.samples === 0 ? 1 : 0.3;
@@ -972,6 +1000,22 @@ function applyMovementFamilyFeedback(movementFamilyProfile, exerciseId, loadFit,
 // trop peu fiable (un seul retour isolé) pour influencer la sélection de
 // charge -- voir selectRackEntryForExercise (biais "neutral" uniquement).
 var MOVEMENT_FAMILY_MIN_SAMPLES = 2;
+// "impacte TOUS les mouvements similaires", pas seulement le choix de
+// poids du rack (voir selectRackEntryForExercise ci-dessus, qui restait le
+// seul consommateur de ce profil jusqu'ici) : utilisé comme facteur de
+// volume (répétitions/temps de maintien prescrits, voir basePrescription)
+// pour TOUT exercice de la même famille, y compris un jamais essayé --
+// amplitude volontairement modérée (±15% max, score saturé à ±1) car c'est
+// seulement un point de départ raisonnable, pas un remplacement du retour
+// direct sur CET exercice précis une fois qu'il en a un (qui prend ensuite
+// le dessus, voir calibrationApplied/formatCal plus bas, totalement
+// inchangé).
+function familyVolumeFactor(ex, p) {
+  var family = movementFamilyForExercise(ex);
+  var famProfile = family && p.movementFamilyProfile && p.movementFamilyProfile[family];
+  if (!famProfile || famProfile.samples < MOVEMENT_FAMILY_MIN_SAMPLES) return 1.0;
+  return 1.0 + famProfile.score * 0.15;
+}
 // (Ancienne constante MOVEMENT_FAMILY_REF_ADJUST_FACTOR = 0.2 supprimée :
 // elle plafonnait l'ajustement à ±20% d'une référence fixe par niveau,
 // empêchant structurellement d'atteindre les poids les plus lourds
@@ -1875,7 +1919,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     // loadSignature/requirementsMet, nécessaire ici car isMandatoryKbAtAdvanced
     // lit directement p.kettlebellCount sans passer par ces fonctions.
     var mandatoryKbFactor = isMandatoryKbAtAdvanced(ex, effectiveKbProfile(ex, p, effectiveStrengthLevel), effectiveStrengthLevel) ? 0.80 : 1.0;
-    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor);
+    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor * familyVolumeFactor(ex, p));
     var variant = ex.variant_id || "standard";
     var key = calKey(ex.id, variant, sig);
     var cal = calMap[key];
@@ -2989,7 +3033,7 @@ async function handleSubmitFeedback(session, answers) {
       load_fit: a.load_fit, pain_flag: !!a.pain_flag,
       action: result.action, reason: result.reason
     });
-    movementFamilyProfile = applyMovementFamilyFeedback(movementFamilyProfile, ex.exercise_id, loadFitOf(event), catalogById);
+    movementFamilyProfile = applyMovementFamilyFeedback(movementFamilyProfile, ex.exercise_id, loadFitOf(event), catalogById, event.perceived_difficulty);
   }
   var completedAt = new Date().toISOString();
   await dbUpdateSession(session.session_id, { status: "completed", completed_at: completedAt, feedback_results: feedbackResults });
@@ -3750,8 +3794,13 @@ function renderTimerView() {
         renderTimerRing(t.totalElapsed / t.totalSeconds, "work", '<div class="timer-big tabular">' + fmtMMSS(complexRemain) + '</div>') +
         '<div class="timer-sub">temps restant sur 20:00 (récupération comprise) — enchaîne les 5 mouvements sans reposer la kettlebell entre eux.</div>' +
         '</div>';
-      s.exercises.forEach(function (ex, i) { html += renderExerciseItem(ex, i + 1); });
+      // Bouton remonté en haut, juste sous l'anneau (demande explicite) :
+      // avec les 5 mouvements du complexe affichés d'un bloc juste en
+      // dessous, le bouton de validation se retrouvait en bas de la liste —
+      // pas toujours visible sans défiler en plein effort, alors qu'il doit
+      // pouvoir être tapé vite entre deux tours.
       html += '<button class="btn primary big" id="roundDoneBtn" type="button">✓ Tour terminé — récupération</button>';
+      s.exercises.forEach(function (ex, i) { html += renderExerciseItem(ex, i + 1); });
     }
   } else {
     // Format "interval" (40/20) uniquement (voir timerStep). Décompte
@@ -3798,8 +3847,19 @@ function renderTimerView() {
   if (t.endConfirm) {
     html += '<button class="btn secondary" id="endSessionCancelBtn" type="button">Annuler</button>' +
       '<button class="btn danger" id="endSessionConfirmBtn" type="button">Confirmer l\'arrêt</button>';
+  } else if (t.restartConfirm) {
+    // "Recommencer" (demande explicite : "bouton recommencer la séance en
+    // cas de faux départ") : remet le minuteur dans son tout premier état
+    // (voir restartSessionConfirmBtn/startTimer) sans toucher à la séance
+    // elle-même (mêmes exercices) ni la marquer terminée (finishTimer()
+    // n'est volontairement PAS appelé ici) -- confirmation à deux temps,
+    // même schéma que "Terminer" ci-dessus, pour éviter un redémarrage
+    // accidentel qui effacerait la progression du tour en cours.
+    html += '<button class="btn secondary" id="restartSessionCancelBtn" type="button">Annuler</button>' +
+      '<button class="btn danger" id="restartSessionConfirmBtn" type="button">Confirmer le redémarrage</button>';
   } else {
     html += '<button class="btn ghost" id="pauseBtn" type="button">' + (t.running ? "Pause" : "Reprendre") + '</button>' +
+      '<button class="btn ghost" id="restartSessionBtn" type="button">↺ Recommencer</button>' +
       '<button class="btn danger" id="endSessionBtn" type="button">Terminer</button>';
   }
   html += '</div>';
@@ -3837,6 +3897,25 @@ function attachTimerEvents() {
   });
   var endConfirm = $("#endSessionConfirmBtn"); if (endConfirm) endConfirm.addEventListener("click", function () {
     finishTimer();
+  });
+  var restart = $("#restartSessionBtn"); if (restart) restart.addEventListener("click", function () {
+    STATE.timer.running = false;
+    STATE.timer.restartConfirm = true;
+    renderTimerInPlace();
+  });
+  var restartCancel = $("#restartSessionCancelBtn"); if (restartCancel) restartCancel.addEventListener("click", function () {
+    STATE.timer.restartConfirm = false;
+    STATE.timer.running = true;
+    tickTimer();
+    renderTimerInPlace();
+  });
+  var restartConfirm = $("#restartSessionConfirmBtn"); if (restartConfirm) restartConfirm.addEventListener("click", function () {
+    // Repart du tout début (voir startTimer) : même séance/mêmes exercices,
+    // minuteur entièrement réinitialisé. clearTimeout sur l'ancien minuteur
+    // d'abord (comme stopTimer()) pour ne pas laisser deux boucles de tick
+    // actives en parallèle.
+    if (STATE.timer) clearTimeout(STATE.timer._handle);
+    startTimer(STATE.currentSession);
   });
   // Format "interval" uniquement : décompte automatique par exercice (voir
   // tickTimer), ces deux boutons ne sont qu'un ajustement manuel optionnel
