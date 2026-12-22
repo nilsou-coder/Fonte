@@ -1665,6 +1665,10 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   }
 
   var catalogById = buildCatalogIndex(catalog);
+  // Partie 12 (demande explicite, similarité au-delà de l'id exact) :
+  // objets complets des exercices récents pour exerciseSimilarity (a besoin
+  // de movement_pattern/primary_muscles, pas seulement de l'id).
+  var recentExerciseObjs = Array.from(recentExerciseIds).map(function (id) { return catalogById[id]; }).filter(Boolean);
   var levelRank = LEVELS.hasOwnProperty(effectiveTechnicalLevel) ? LEVELS[effectiveTechnicalLevel] : 0;
   var byFormat = requirementsEligiblePool(p, catalog);
   var availableFormats = [];
@@ -1740,6 +1744,10 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   var chosen = [];
   var usedMuscles = new Set();
   var gripLoad = 0; // charge de préhension déjà accumulée par les exercices retenus
+  // Partie 6 (demande explicite) : fatigue cumulée par ressource
+  // physiologique, généralise gripLoad ci-dessus (grip seul) aux 7 autres
+  // ressources -- voir cumulativeFatiguePenalty/addFatigueCost.
+  var accumulatedFatigueCost = {};
   GROUP_ORDER.forEach(function (group) {
     var scored = pools[group].map(function (ex) {
       /* Bug diagnostiqué (demande explicite : "vérifie la diversité") : des
@@ -1774,12 +1782,26 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
         Math.max(0, (d.technical != null ? d.technical : 2) - 2) * complexityPenaltyWeights.technical +
         Math.max(0, (d.stability != null ? d.stability : 2) - 2) * complexityPenaltyWeights.stability +
         Math.max(0, gripD - 3) * complexityPenaltyWeights.grip;
+      // Partie 1/11 (demande explicite) : la pénalité de complexité tient
+      // désormais aussi compte du score de TECHNIQUE par famille de
+      // mouvement (distinct du score de force -- voir
+      // familyTechniqueComplexityMultiplier) et de l'objectif de séance
+      // (OBJECTIVE_WEIGHTS.complexityWeightMult).
+      var objW = objectiveWeights(p);
+      complexityPenalty *= familyTechniqueComplexityMultiplier(ex, p) * objW.complexityWeightMult;
       /* Grip cumulé : pénalise un exercice à forte exigence de préhension
          (rowing, suspension, port) quand la séance porte déjà beaucoup sur le
          grip (ex. éviter d'empiler 3 exercices à grip élevé en 20 minutes) —
          cohérent avec la consigne du catalogue de contrôler la fatigue du
          grip sur l'ensemble de la séance, pas seulement exercice par exercice. */
       var cumulativeGripPenalty = Math.max(0, gripLoad + gripD - 8) * 0.12;
+      // Partie 6 : pénalité de fatigue cumulée par ressource physiologique
+      // (toutes ressources, pas seulement le grip -- voir déclaration plus haut).
+      var cumulativeFatigueScorePenalty = cumulativeFatiguePenalty(ex, accumulatedFatigueCost, effectiveStrengthLevel);
+      // Partie 12 : pénalité souple de similarité envers un exercice très
+      // proche d'un exercice déjà vu récemment (au-delà de l'exclusion dure
+      // par id exact déjà appliquée plus haut au niveau du pool).
+      var similarityScorePenalty = similarityPenaltyAgainstRecent(ex, recentExerciseObjs);
       /* On ne pénalise plus un candidat qui s'auto-ajuste déjà à 2
          kettlebells (two_kb_capable + decideKettlebellLoadCount) : il n'est
          alors plus "sous-chargé" du tout, et le pénaliser en plus ferait
@@ -1850,7 +1872,8 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       var score = overlap * 2.0 +
         Math.abs(intensity - targetIntensity) * (noviceMode ? 0.9 : 0.42) +
         complexityPenalty + histPenalty + cumulativeGripPenalty + underloadedTwoKbPenalty + loadBiasBonus +
-        Math.random() * (noviceMode ? 0.8 : 0.5);
+        cumulativeFatigueScorePenalty + similarityScorePenalty +
+        Math.random() * (noviceMode ? 0.8 : 0.5) * objW.intensityNoiseMult;
       return { score: score, ex: ex, intensity: intensity, gripD: gripD };
     });
     if (noviceMode) {
@@ -1895,15 +1918,30 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       ? Math.max(3, Math.ceil(scored.length * 0.5))
       : Math.max(4, Math.ceil(scored.length * 0.75));
     var shortlist = scored.slice(0, Math.min(shortlistSize, scored.length));
-    var pickedEntry = shortlist[Math.floor(Math.random() * shortlist.length)];
+    // Partie 12 (demande explicite) : tirage PONDÉRÉ par score, pas uniforme.
+    var pickedEntry = weightedShortlistPick(shortlist);
     var picked = pickedEntry.ex;
     chosen.push(picked);
     gripLoad += pickedEntry.gripD;
+    addFatigueCost(accumulatedFatigueCost, picked);
     (picked.primary_muscles || []).concat(picked.secondary_muscles || []).forEach(function (m) { usedMuscles.add(m); });
   });
 
+  // Partie 6 (suite) : fatigue cumulée recalculée pendant la CONSTRUCTION
+  // (ordre "chosen", avant le séquençage final) -- utilisée par
+  // bestRackCandidateForExercise/singleWeightRpeNudge pour que la
+  // difficulté effective (partie 4) d'un exercice tienne compte de la
+  // fatigue déjà engagée par les exercices précédents de CETTE séance.
+  var accumulatedFatigueCostBuild = {};
   var exercises = chosen.map(function (ex) {
-    var sig = loadSignature(ex, p, effectiveStrengthLevel);
+    // Partie 2-3 (demande explicite) : optimisation conjointe charge +
+    // répétitions quand un rack multi-poids propose plusieurs
+    // configurations réellement différentes pour CET exercice -- reste
+    // null (comportement STRICTEMENT inchangé) pour tout profil à poids
+    // unique ou rack à une seule valeur réelle (voir bestRackCandidateForExercise).
+    var rackOverride = bestRackCandidateForExercise(ex, p, effectiveStrengthLevel, fmt, accumulatedFatigueCostBuild);
+    var pForEx = rackOverride ? Object.assign({}, p, { kettlebellWeightKg: rackOverride.weightKg, kettlebellCount: rackOverride.count, equipmentType: rackOverride.equipmentType }) : p;
+    var sig = loadSignature(ex, pForEx, effectiveStrengthLevel);
     var loadFactor = kettlebellLoadRepFactor(ex, effectiveStrengthLevel, sig, p.sex);
     // Accentuation demandée pour les exercices suspendus (barre de
     // traction) : voir suspendedBodyweightRepFactor, neutre (1.0) pour tout
@@ -1918,8 +1956,30 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     // effectiveKbProfile (rack multi-poids) : même substitution que dans
     // loadSignature/requirementsMet, nécessaire ici car isMandatoryKbAtAdvanced
     // lit directement p.kettlebellCount sans passer par ces fonctions.
-    var mandatoryKbFactor = isMandatoryKbAtAdvanced(ex, effectiveKbProfile(ex, p, effectiveStrengthLevel), effectiveStrengthLevel) ? 0.80 : 1.0;
-    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor * familyVolumeFactor(ex, p));
+    var mandatoryKbFactor = isMandatoryKbAtAdvanced(ex, effectiveKbProfile(ex, pForEx, effectiveStrengthLevel), effectiveStrengthLevel) ? 0.80 : 1.0;
+    // Partie 11 (demande explicite) : léger biais de volume selon
+    // l'objectif de séance (force : un peu moins de reps ; endurance/
+    // cardio : un peu plus) -- jamais utilisé seul pour tous les objectifs
+    // (voir OBJECTIVE_WEIGHTS, "ne pas utiliser les mêmes pondérations
+    // pour tous les objectifs").
+    var objectiveRepFactor = 1 + objectiveWeights(p).repBias;
+    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor * familyVolumeFactor(ex, p) * objectiveRepFactor);
+    // Partie 3 (suite, profil à poids unique) : correctif borné de reps si
+    // le RPE effectif estimé s'écarte trop de la cible -- no-op si la
+    // prescription de base tombe déjà dans la bonne fourchette.
+    pres = singleWeightRpeNudge(pres, ex, sig, effectiveStrengthLevel, p, accumulatedFatigueCostBuild);
+    // Partie 8 (demande explicite : "ne pas prescrire un volume
+    // irréalisable dans le temps imparti") : les exercices à DURÉE
+    // avaient déjà une fenêtre de 40s régulée dans basePrescription ; les
+    // exercices à RÉPÉTITIONS COMPTÉES n'avaient qu'un facteur fixe
+    // (0.90) sans estimation de temps réel -- clamp réaliste ajouté ici.
+    if (fmt === "interval" && isCountUnit(pres.unit)) {
+      var clampedHi = clampCountRepsToIntervalWindow(ex, pres.range[1]);
+      pres.range = [Math.min(pres.range[0], clampedHi), clampedHi];
+      pres.target_quantity = Math.min(pres.target_quantity, clampedHi);
+      pres.target_reps = pres.target_quantity;
+    }
+    addFatigueCost(accumulatedFatigueCostBuild, ex);
     var variant = ex.variant_id || "standard";
     var key = calKey(ex.id, variant, sig);
     var cal = calMap[key];
@@ -2003,11 +2063,632 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       work_rule: "20 minutes en continu : enchaîne les 5 exercices dans l'ordre, autant de tours que possible, en gardant une technique propre." };
   }
 
+  // Partie 5/9 (demande explicite) : rapports additifs, n'affectent rien
+  // d'autre -- équilibre musculaire de la séance et estimation réaliste du
+  // nombre de tours sur 20 minutes (AMRAP/complexe) ou fixe (intervalle).
+  var muscularBalanceReport = analyzeMuscularBalance(exercises);
+  var estimatedRounds = estimateRealisticRounds(exercises, fmt);
+
   return {
     session_id: genId(), created_at: new Date().toISOString(), status: "generated",
     duration_minutes: 20, format: fmt, timing: timing,
-    profile_snapshot: Object.assign({}, p), exercises: exercises
+    profile_snapshot: Object.assign({}, p), exercises: exercises,
+    muscular_balance_report: muscularBalanceReport, volume_report: { estimated_rounds: estimatedRounds }
   };
+}
+
+
+/* ======================================================================
+   MOTEUR V2 — REFONTE DE LA LOGIQUE DE DÉCISION (cahier des charges 16
+   parties, demande explicite : "ne pas simplement augmenter ou diminuer
+   les coefficients existants, revoir la logique de décision globale").
+
+   Ce qui suit AJOUTE de nouvelles dimensions de décision qui n'existaient
+   pas avant (profil multi-dimensionnel par famille, optimisation conjointe
+   charge+répétitions, difficulté effective à 5 axes, équilibre musculaire,
+   fatigue cumulée par ressource physiologique, tirage pondéré, auditeur
+   indépendant) et les branche sur les points de décision réels du moteur
+   existant (voir les appels dans generateWorkout ci-dessus) plutôt que de
+   se contenter de modifier des coefficients isolés. Les mécanismes
+   existants déjà conformes à l'esprit du cahier des charges (profil de
+   force par famille de mouvement movementFamilyForExercise/
+   applyMovementFamilyFeedback, biais de rack selectRackEntryForExercise,
+   fenêtres de temps par format dans basePrescription, pénalité de grip
+   cumulé) sont RÉUTILISÉS et ÉTENDUS, jamais dupliqués ni réécrits à
+   l'identique : cf. commentaires ci-dessous à chaque point d'extension.
+
+   LIMITE HONNÊTE ASSUMÉE (cahier des charges, partie 16 : "ne pas
+   introduire de valeurs physiologiques prétendument certaines sans
+   données suffisantes") : tous les coefficients ci-dessous sont des
+   ordres de grandeur raisonnables construits à partir des données déjà
+   présentes dans le catalogue (difficulty_1_to_5, group, movement_pattern,
+   primary/secondary_muscles) et des retours utilisateur déjà collectés
+   (perceived_difficulty, technique_quality, load_fit, pain_flag,
+   fatigue_flag) -- PAS de données physiologiques réelles mesurées (VO2,
+   1RM, etc.) qui n'existent pas dans l'application. Voir le rapport final
+   de la campagne de tests pour la liste des points qui nécessiteraient de
+   vraies données d'athlètes pour aller plus loin.
+   ====================================================================== */
+
+var ENGINE_CONFIG_V2 = {
+  // Partie 4 : cibles d'effort indicatives par niveau (RPE sur 10),
+  // modulées ensuite par OBJECTIVE_WEIGHTS (partie 11).
+  rpeTargetByLevel: { beginner: [5, 6], intermediate: [6, 7], advanced: [7, 8] },
+  // Partie 6 : plafond de fatigue cumulée par ressource physiologique sur
+  // UNE séance (unité arbitraire = somme des coûts fatigueResourceCost des
+  // 5 exercices retenus, pondérée par volume -- voir cumulativeFatiguePenalty).
+  // Prudence accrue en débutant (demande explicite partie 6).
+  fatigueResourceCapByLevel: { beginner: 9, intermediate: 13, advanced: 17 },
+  fatigueOverCapPenaltyWeight: 0.35,
+  // Partie 10 : coût de transition quand deux exercices consécutifs du
+  // même format "complex"/"interval" utilisent des poids de kettlebell
+  // différents (favorise la fluidité, jamais une exclusion dure).
+  transitionPenaltyPerKgDelta: 0.035,
+  // Partie 12 : tirage pondéré (remplace le tirage uniforme dans la
+  // shortlist) -- température du softmax : plus petit = plus dirigé vers
+  // le meilleur score, conserve toujours une part d'aléatoire (jamais 0).
+  weightedDrawTemperature: 1.15,
+  // Partie 12 : pénalité de similarité envers les exercices des 5
+  // dernières séances (voir recentExerciseIds dans generateWorkout),
+  // au-delà de l'exclusion dure déjà existante par id exact.
+  similarityPenaltyWeight: 1.1,
+  // Partie 3 : amplitude maximale de l'ajustement correctif de répétitions
+  // en profil à poids UNIQUE (pas de rack, donc pas de charge alternative
+  // à chercher) quand le RPE effectif estimé dépasse la cible de plus de
+  // cet écart -- bornée pour ne jamais sortir de calibration_range.
+  singleWeightRpeCorrectionStep: 1
+};
+
+// Partie 11 : objectifs de séance. Un seul objectif existait jusqu'ici
+// (general_full_body_conditioning, valeur fixe partout, aucun sélecteur
+// utilisateur) -- ajout des 4 autres objectifs demandés + pondérations
+// dédiées (RPE cible, préférence de plage de répétitions, poids de la
+// pénalité de complexité). "Ne pas utiliser les mêmes pondérations pour
+// tous les objectifs" (demande explicite).
+var TRAINING_GOALS = [
+  ["general_full_body_conditioning", "Conditionnement général"],
+  ["strength", "Force"],
+  ["muscular_endurance", "Endurance musculaire"],
+  ["cardio", "Cardio"],
+  ["technique", "Technique"]
+];
+var OBJECTIVE_WEIGHTS = {
+  strength: { rpeShift: +1.0, repBias: -0.18, complexityWeightMult: 1.3, intensityNoiseMult: 0.6 },
+  muscular_endurance: { rpeShift: -0.3, repBias: +0.25, complexityWeightMult: 0.9, intensityNoiseMult: 0.9 },
+  cardio: { rpeShift: +0.3, repBias: +0.12, complexityWeightMult: 0.85, intensityNoiseMult: 0.75 },
+  technique: { rpeShift: -0.8, repBias: -0.05, complexityWeightMult: 1.8, intensityNoiseMult: 1.1 },
+  general_full_body_conditioning: { rpeShift: 0, repBias: 0, complexityWeightMult: 1.0, intensityNoiseMult: 1.0 }
+};
+function objectiveWeights(p) { return OBJECTIVE_WEIGHTS[p.trainingGoal] || OBJECTIVE_WEIGHTS.general_full_body_conditioning; }
+
+function rpeTargetForLevel(level, p) {
+  var base = ENGINE_CONFIG_V2.rpeTargetByLevel[level] || ENGINE_CONFIG_V2.rpeTargetByLevel.beginner;
+  var shift = objectiveWeights(p).rpeShift;
+  return [Math.max(1, base[0] + shift), Math.min(10, base[1] + shift)];
+}
+
+/* ------------------------------------------------------------------
+   PARTIE 1 (suite) : extension du profil par famille à une 2e dimension
+   indépendante, la TECHNIQUE (le profil existant {score,samples} au
+   premier niveau reste tel quel et porte désormais explicitement la
+   dimension FORCE/CHARGE -- compatibilité totale avec les profils déjà
+   enregistrés, aucune migration nécessaire). "Un athlète peut être avancé
+   techniquement mais faible musculairement, ou inversement" (demande
+   explicite) : les deux sont donc agrégées séparément, jamais déduites
+   l'une de l'autre.
+   ------------------------------------------------------------------ */
+function applyMovementFamilyTechniqueFeedback(movementFamilyProfile, exerciseId, techniqueQuality, catalogById) {
+  var ex = catalogById && catalogById[exerciseId];
+  if (!ex) return movementFamilyProfile;
+  var family = movementFamilyForExercise(ex);
+  if (!family) return movementFamilyProfile;
+  var delta = { clean: 1, uncertain: 0, degraded: -1 }[techniqueQuality];
+  if (delta == null) return movementFamilyProfile;
+  var next = Object.assign({}, movementFamilyProfile);
+  var curFamily = Object.assign({}, next[family] || { score: 0, samples: 0 });
+  var cur = curFamily.technique || { score: 0, samples: 0 };
+  var alpha = cur.samples === 0 ? 1 : 0.3;
+  curFamily.technique = { score: cur.score + alpha * (delta - cur.score), samples: cur.samples + 1 };
+  next[family] = curFamily;
+  return next;
+}
+
+/* Score de technique agrégé pour la famille de CET exercice -> module la
+   pénalité de complexité existante (COMPLEXITY_PENALTY_WEIGHTS) : une
+   famille où l'athlète enchaîne les retours "dégradée/incertaine" reste
+   traitée avec prudence même si son niveau TECHNIQUE déclaré est plus
+   élevé (l'inverse du score positif -- "clean" répété -- permet une légère
+   détente de la pénalité, jamais en dessous du palier du niveau
+   supérieur ni au-dessus de celui du niveau inférieur, pour ne jamais
+   dépasser une plage déjà validée par ailleurs). */
+function familyTechniqueComplexityMultiplier(ex, p) {
+  var family = movementFamilyForExercise(ex);
+  var fam = family && p.movementFamilyProfile && p.movementFamilyProfile[family];
+  var tech = fam && fam.technique;
+  if (!tech || tech.samples < MOVEMENT_FAMILY_MIN_SAMPLES) return 1.0;
+  // score in [-1,1] : -1 (souvent dégradée) -> pénalité x1.4 ; +1 (souvent
+  // propre) -> pénalité x0.75. Amplitude modérée, jamais nulle (la
+  // pénalité de base par niveau reste le principal garde-fou).
+  return tech.score >= 0 ? (1 - tech.score * 0.25) : (1 - tech.score * 0.4);
+}
+
+/* ------------------------------------------------------------------
+   PARTIE 13 (suite) : 6e signal de retour, "fatigue excessive", distinct
+   de "trop difficile" (perceived_difficulty) -- demande explicite :
+   "distinguer les retours sur la charge, les répétitions, la technique
+   et le cardio" + "fatigue excessive" dans la liste des signaux à
+   prendre en compte (partie 4) et dans la campagne de tests (partie 15).
+   Alimente movementFamilyProfile[famille].fatigue, séparé de force et de
+   technique (jamais mélangé).
+   ------------------------------------------------------------------ */
+function applyMovementFamilyFatigueFeedback(movementFamilyProfile, exerciseId, fatigueFlag, catalogById) {
+  var ex = catalogById && catalogById[exerciseId];
+  if (!ex) return movementFamilyProfile;
+  var family = movementFamilyForExercise(ex);
+  if (!family) return movementFamilyProfile;
+  var next = Object.assign({}, movementFamilyProfile);
+  var curFamily = Object.assign({}, next[family] || { score: 0, samples: 0 });
+  var cur = curFamily.fatigue || { score: 0, samples: 0 };
+  var alpha = cur.samples === 0 ? 1 : 0.3;
+  var delta = fatigueFlag ? 1 : 0;
+  curFamily.fatigue = { score: cur.score + alpha * (delta - cur.score), samples: cur.samples + 1 };
+  next[family] = curFamily;
+  return next;
+}
+
+/* ------------------------------------------------------------------
+   PARTIE 6 : système de fatigue PAR RESSOURCE PHYSIOLOGIQUE, cumulée sur
+   l'ensemble de la séance (demande explicite, exemple donné : "rowing
+   lourd + soulevé de terre + farmer carry" sollicitent fortement les
+   mêmes ressources malgré des catégories différentes). Dérivé des champs
+   déjà présents du catalogue (group, movement_pattern, muscles,
+   difficulty_1_to_5) -- aucune réécriture du catalogue nécessaire.
+   ------------------------------------------------------------------ */
+var FATIGUE_RESOURCES = ["lombaires", "prehension", "epaules", "quadriceps", "chaine_posterieure", "tronc", "cardio", "stabilite"];
+
+function fatigueResourceCost(ex) {
+  var d = difficultyOf(ex);
+  var muscles = (ex.primary_muscles || []).concat(ex.secondary_muscles || []);
+  function hasAny(list) { return list.some(function (m) { return muscles.indexOf(m) !== -1; }); }
+  var pattern = ex.movement_pattern || "";
+  var cost = {};
+  FATIGUE_RESOURCES.forEach(function (r) { cost[r] = 0; });
+
+  if (hasAny(["lombaires", "erecteurs_du_rachis", "carre_des_lombes", "multifides"]) || pattern.indexOf("hip_hinge") === 0) cost.lombaires += 2.0;
+  var gripD = d.grip != null ? d.grip : 2;
+  if (gripD >= 3 || hasAny(["avant_bras", "grip", "muscles_de_la_main"]) || pattern.indexOf("hanging_grip") === 0) cost.prehension += Math.max(1, gripD - 1.5);
+  if (ex.group === "upper_push" || ex.group === "upper_pull" || hasAny(["deltoides", "deltoide", "deltoide_anterieur", "deltoides_anterieurs", "deltoides_lateraux", "deltoides_moyens", "deltoides_posterieurs", "coiffe_rotateurs", "stabilisateurs_de_l_epaule"])) cost.epaules += 1.4;
+  if (hasAny(["quadriceps"])) cost.quadriceps += 1.6;
+  if (hasAny(["fessiers", "grand_fessier", "moyen_fessier", "ischio_jambiers"]) || ex.group === "posterior_chain") cost.chaine_posterieure += 1.6;
+  if (ex.group === "trunk_stability" || hasAny(["abdominaux", "grand_droit", "obliques", "transverse", "tronc"])) cost.tronc += 1.3;
+  var cardioD = d.cardio != null ? d.cardio : 2;
+  cost.cardio += cardioD * 0.55;
+  var stabD = d.stability != null ? d.stability : 2;
+  cost.stabilite += stabD * 0.5;
+  return cost;
+}
+
+/* Pénalité cumulative par ressource, appliquée au score d'un candidat
+   pendant la sélection (généralise exactement le mécanisme déjà existant
+   et éprouvé pour le grip seul -- cumulativeGripPenalty dans
+   generateWorkout -- aux 7 autres ressources, au lieu d'une seule). Plus
+   stricte pour un débutant (plafond plus bas, demande explicite partie 6). */
+function cumulativeFatiguePenalty(ex, accumulatedCost, level) {
+  var cap = ENGINE_CONFIG_V2.fatigueResourceCapByLevel[level] || ENGINE_CONFIG_V2.fatigueResourceCapByLevel.beginner;
+  var exCost = fatigueResourceCost(ex);
+  var penalty = 0;
+  FATIGUE_RESOURCES.forEach(function (r) {
+    var projected = (accumulatedCost[r] || 0) + exCost[r];
+    if (projected > cap) penalty += (projected - cap) * ENGINE_CONFIG_V2.fatigueOverCapPenaltyWeight;
+  });
+  return penalty;
+}
+function addFatigueCost(accumulatedCost, ex) {
+  var exCost = fatigueResourceCost(ex);
+  FATIGUE_RESOURCES.forEach(function (r) { accumulatedCost[r] = (accumulatedCost[r] || 0) + exCost[r]; });
+}
+
+/* ------------------------------------------------------------------
+   PARTIE 4 : DIFFICULTÉ EFFECTIVE (5 axes déjà présents dans le
+   catalogue via DIFF_KEYS -- muscular/technical/cardio/grip/stability --
+   mais recalculée ici en tenant compte du NIVEAU, de la CHARGE réelle, du
+   VOLUME prescrit et de la FATIGUE DÉJÀ ACCUMULÉE dans la séance, pas
+   seulement de la difficulté intrinsèque du catalogue (demande explicite
+   : "ne pas utiliser uniquement la difficulté intrinsèque du catalogue").
+   Retourne aussi une estimation de RPE (1-10) comparable aux cibles de
+   ENGINE_CONFIG_V2.rpeTargetByLevel. ------------------------------------------------------------------ */
+function computeEffectiveDifficulty(ex, sig, level, p, accumulatedCostBefore) {
+  var d = difficultyOf(ex);
+  var base = {};
+  DIFF_KEYS.forEach(function (k) { base[k] = d[k] != null ? d[k] : 2; });
+
+  // Charge réelle vs référence du niveau (déjà calculé ailleurs via
+  // kettlebellLoadRatio) -> pousse surtout "muscular".
+  var loadMult = 1.0;
+  if (sig.load_type === "kettlebell") {
+    var ratio = kettlebellLoadRatio(sig, level, p.sex, ex.group);
+    if (ratio != null) loadMult = Math.max(0.6, Math.min(1.6, 0.7 + ratio * 0.45));
+  }
+  // Fatigue déjà accumulée sur les ressources de CET exercice -> majore
+  // muscular/cardio/grip/stability proportionnellement à leur coût déjà
+  // engagé (un exercice en fin de séance sur une ressource déjà très
+  // sollicitée est effectivement plus dur qu'en début de séance, même à
+  // prescription identique).
+  var exCost = fatigueResourceCost(ex);
+  var fatigueMult = 1.0;
+  var cap = ENGINE_CONFIG_V2.fatigueResourceCapByLevel[level] || ENGINE_CONFIG_V2.fatigueResourceCapByLevel.beginner;
+  FATIGUE_RESOURCES.forEach(function (r) {
+    if (exCost[r] > 0) {
+      var priorRatio = Math.min(1.2, (accumulatedCostBefore[r] || 0) / cap);
+      fatigueMult = Math.max(fatigueMult, 1 + priorRatio * 0.35);
+    }
+  });
+
+  var effective = {
+    muscular: base.muscular * loadMult * fatigueMult,
+    technical: base.technical * familyTechniqueComplexityMultiplier(ex, p),
+    cardio: base.cardio * fatigueMult,
+    grip: base.grip * fatigueMult,
+    stability: base.stability * fatigueMult
+  };
+  var avg = DIFF_KEYS.reduce(function (s, k) { return s + effective[k]; }, 0) / DIFF_KEYS.length;
+  // Correspondance difficulté intrinsèque -> RPE indicatif (échelle 1-10) :
+  // CALÉE SUR targetIntensity (voir generateWorkout : 2.0/3.0/3.8 pour
+  // beginner/intermediate/advanced), déjà la seule référence de difficulté
+  // "effective" éprouvée empiriquement dans ce moteur sur toute la session
+  // -- plutôt qu'une échelle RPE inventée indépendamment (régression
+  // constatée lors de la campagne de tests partie 15 : un mapping
+  // disconnecté sous-évaluait systématiquement le RPE effectif, surtout en
+  // avancé). Ajustement affine passant par (2.0 -> 5.5) et (3.8 -> 7.5),
+  // cohérent par construction avec le palier intermédiaire (3.0 -> ~6.6,
+  // proche de la cible demandée 6.5) -- approximation assumée (voir limite
+  // honnête en tête de section), pas une mesure RPE réelle.
+  var rpe = Math.max(1, Math.min(10, 5.5 + (avg - 2.0) * 1.111));
+  return { dims: effective, avg: avg, rpe: rpe };
+}
+
+/* ------------------------------------------------------------------
+   PARTIE 2-3 : sélection de charge "intelligente" + optimisation conjointe
+   charge/répétitions. Réutilise le pool de poids du rack déjà filtré par
+   selectRackEntryForExercise (sans dupliquer sa logique : simple
+   factorisation de son filtre "feasible") et score CHAQUE configuration
+   réellement disponible (pas seulement le choix heuristique heavy/light/
+   neutral) via la difficulté effective (partie 4) comparée au RPE cible.
+   Ne s'applique QUE si un rack multi-poids est actif avec plusieurs
+   entrées réellement différentes -- un profil à poids UNIQUE n'a par
+   construction aucune configuration alternative à comparer (voir
+   singleWeightRpeNudge juste après pour ce cas). ------------------------------------------------------------------ */
+function rackFeasibleEntries(ex, p) {
+  var rack = effectiveRackList(p);
+  if (!rack.length) return [];
+  var req = ex.equipment_requirements || [];
+  var needsTwo = req.indexOf("kettlebell:2") !== -1 || ex.catalog_status === "conditional_two_kettlebells";
+  var incompatible = DUMBBELL_INCOMPATIBLE_IDS.indexOf(ex.id) !== -1;
+  return rack.filter(function (r) {
+    if (!r || !(r.weightKg > 0) || (needsTwo ? (r.count || 0) < 2 : (r.count || 0) < 1)) return false;
+    if (incompatible && (r.equipmentType || "kettlebell") === "dumbbell") return false;
+    return true;
+  });
+}
+
+function bestRackCandidateForExercise(ex, p, level, fmt, accumulatedCostBefore) {
+  if (!p.kettlebellRackEnabled || !Array.isArray(p.kettlebellRack) || !p.kettlebellRack.length) return null;
+  if (!usesKettlebellLoad(ex, p, level)) return null;
+  var feasible = rackFeasibleEntries(ex, p);
+  var distinctWeights = new Set(feasible.map(function (r) { return r.weightKg; }));
+  if (distinctWeights.size <= 1) return null; // rien à optimiser conjointement
+  var safetyCat = loadSafetyCategory(ex);
+  var ceilings = safetyCat && LOAD_SAFETY_CEILING_KG[safetyCat];
+  var ceilingForLevel = ceilings ? ceilings[level] * sexStrengthFactor(p.sex, ex.group) : Infinity;
+  var rpeTarget = rpeTargetForLevel(level, p);
+  var rpeMid = (rpeTarget[0] + rpeTarget[1]) / 2;
+  var req = ex.equipment_requirements || [];
+  var needsTwo = req.indexOf("kettlebell:2") !== -1 || ex.catalog_status === "conditional_two_kettlebells";
+  var priorPick = selectRackEntryForExercise(ex, p, level); // garde le biais heavy/light/neutral comme a priori (voir ci-dessous)
+  var best = null, bestScore = Infinity;
+  feasible.forEach(function (r) {
+    var weightKg = r.weightKg, count = needsTwo ? 2 : (r.count || 1);
+    var trialP = Object.assign({}, p, { kettlebellWeightKg: weightKg, kettlebellCount: count, equipmentType: r.equipmentType || "kettlebell" });
+    var sig = loadSignature(ex, trialP, level);
+    var eff = computeEffectiveDifficulty(ex, sig, level, p, accumulatedCostBefore);
+    var score = Math.abs(eff.rpe - rpeMid);
+    if (weightKg >= ceilingForLevel) score += 5; // jamais choisi si ça dépasse le plafond de sécurité, sauf absence totale d'alternative
+    // A priori issu du biais déjà validé empiriquement (heavy/light/neutral,
+    // profil de force par famille) : en cas d'égalité ou de faible écart de
+    // RPE entre deux configurations, celle la plus proche du choix
+    // heuristique existant l'emporte -- l'optimisation conjointe affine,
+    // elle ne jette pas ce qui marchait déjà.
+    if (priorPick && weightKg === priorPick.weightKg) score -= 0.15;
+    if (score < bestScore) { bestScore = score; best = { weightKg: weightKg, count: count, equipmentType: r.equipmentType || "kettlebell" }; }
+  });
+  return best;
+}
+
+/* Cas profil à poids UNIQUE (pas de rack, ou rack à une seule valeur
+   distincte) : aucune charge alternative à comparer, donc l'optimisation
+   "conjointe" ne peut porter que sur les RÉPÉTITIONS pour la charge déjà
+   fixée -- correctif borné (jamais hors calibration_range) si le RPE
+   effectif estimé avec la prescription de base s'écarte de plus de 1.5
+   point de la cible. Partie 3 : "si la charge est trop légère... augmenter
+   les répétitions si cela reste pertinent" / "si la charge est trop
+   lourde... réduire les répétitions si cela reste cohérent". */
+function singleWeightRpeNudge(pres, ex, sig, level, p, accumulatedCostBefore) {
+  if (!isCountUnit(pres.unit)) return pres; // nudge borné aux reps comptées (le temps est déjà régulé par format/niveau dans basePrescription)
+  var rpeTarget = rpeTargetForLevel(level, p);
+  var rpeMid = (rpeTarget[0] + rpeTarget[1]) / 2;
+  var eff = computeEffectiveDifficulty(ex, sig, level, p, accumulatedCostBefore);
+  var diff = eff.rpe - rpeMid;
+  if (Math.abs(diff) <= 1.5) return pres;
+  var step = ENGINE_CONFIG_V2.singleWeightRpeCorrectionStep;
+  // RPE trop haut -> charge/mouvement effectivement trop dur -> réduire les
+  // reps ; RPE trop bas -> trop facile -> en ajouter, jamais au-delà de
+  // calibration_range (jamais une zone jamais validée pour ce mouvement).
+  var delta = diff > 0 ? -step : step;
+  var nextQty = Math.max(pres.calibration_range[0], Math.min(pres.calibration_range[1], pres.target_quantity + delta));
+  if (nextQty === pres.target_quantity) return pres;
+  var clone = Object.assign({}, pres);
+  clone.target_quantity = nextQty;
+  clone.target_reps = nextQty;
+  return clone;
+}
+
+/* ------------------------------------------------------------------
+   PARTIE 5 : ÉQUILIBRE MUSCULAIRE DE LA SÉANCE -- analyse fine (pas
+   seulement "un exercice par grand groupe"), volume cumulé par muscle
+   pondéré par charge/répétitions/durée, ratios poussée/tirage et haut/bas
+   du corps, équilibre gauche/droite pour les mouvements unilatéraux.
+   Fonction PURE, appelée après sélection définitive des 5 exercices (pas
+   pendant le scoring candidat par candidat, trop coûteux à recalculer 5x25
+   fois) -- alimente le rapport de volume (partie 9) et l'auditeur (partie
+   14), additive : n'affecte jamais la sélection elle-même ici (voir
+   plutôt usedMuscles/overlap, déjà existant, pour l'effet pendant la
+   sélection). ------------------------------------------------------------------ */
+function analyzeMuscularBalance(sessionExercises) {
+  var perMuscle = {};
+  var pushVolume = 0, pullVolume = 0, upperVolume = 0, lowerVolume = 0, coreVolume = 0;
+  var unilateralLeftRightNote = [];
+  sessionExercises.forEach(function (sx) {
+    var reps = sx.prescribed_reps != null ? sx.prescribed_reps : Math.max(1, Math.round((sx.prescribed_work_seconds || 20) / 4));
+    var loadFactor = sx.load_signature && sx.load_signature.load_type === "kettlebell"
+      ? Math.max(1, (sx.load_signature.load_kg || 0) * Math.max(1, sx.load_signature.load_count || 1) / 10)
+      : 1;
+    var volume = reps * loadFactor;
+    (sx.primary_muscles || []).forEach(function (m) { perMuscle[m] = (perMuscle[m] || 0) + volume; });
+    (sx.secondary_muscles || []).forEach(function (m) { perMuscle[m] = (perMuscle[m] || 0) + volume * 0.4; });
+    if (sx.group === "upper_push") { pushVolume += volume; upperVolume += volume; }
+    else if (sx.group === "upper_pull") { pullVolume += volume; upperVolume += volume; }
+    else if (sx.group === "lower_body" || sx.group === "posterior_chain") { lowerVolume += volume; }
+    else { coreVolume += volume; }
+    if (sx.laterality === "unilateral") unilateralLeftRightNote.push(sx.exercise_id);
+  });
+  var pushPullRatio = pullVolume > 0 ? pushVolume / pullVolume : (pushVolume > 0 ? Infinity : 1);
+  var upperLowerRatio = lowerVolume > 0 ? upperVolume / lowerVolume : (upperVolume > 0 ? Infinity : 1);
+  return {
+    per_muscle_volume: perMuscle, push_volume: pushVolume, pull_volume: pullVolume,
+    upper_volume: upperVolume, lower_volume: lowerVolume, core_volume: coreVolume,
+    push_pull_ratio: pushPullRatio, upper_lower_ratio: upperLowerRatio,
+    unilateral_exercise_ids: unilateralLeftRightNote
+  };
+}
+
+/* ------------------------------------------------------------------
+   PARTIE 8-9 : estimation de temps/volume réaliste par exercice et par
+   séance -- étend la régulation déjà existante du format "interval"
+   (fenêtres de temps dans basePrescription, déjà bornées à 40s/tour) aux
+   exercices à RÉPÉTITIONS comptées, qui n'avaient jusqu'ici qu'un facteur
+   fixe (0.90) sans estimation de temps réel. Tempo approximatif dérivé du
+   load_mode/laterality déjà présents (pas de nouveau champ catalogue
+   nécessaire) : mouvement balistique/explosif plus rapide, unilatéral
+   double le temps (les deux côtés). ------------------------------------------------------------------ */
+function estimatedSecondsPerRep(ex) {
+  var pattern = ex.movement_pattern || "";
+  var ballistic = pattern.indexOf("ballistic") !== -1 || pattern.indexOf("plyometric") !== -1 || pattern.indexOf("jump") !== -1;
+  var base = ballistic ? 1.6 : 2.6;
+  if (ex.laterality === "unilateral") base *= 1.0; // déjà compté séparément via reps par côté si applicable
+  return base;
+}
+function estimateExerciseSeconds(ex, sig, reps, workSeconds, fmt) {
+  if (workSeconds != null && !isCountUnit(ex.prescription_by_level ? (ex.prescription_by_level.beginner || {}).unit : null) && reps == null) return workSeconds;
+  if (reps == null) return workSeconds || 20;
+  var perRep = estimatedSecondsPerRep(ex);
+  var sides = ex.laterality === "unilateral" ? 2 : 1;
+  return reps * perRep * sides;
+}
+/* Clamp des répétitions comptées en format "interval" pour qu'elles
+   tiennent réellement dans la fenêtre de 40s (demande explicite partie 8 :
+   "ne pas prescrire un volume irréalisable dans le temps imparti") --
+   n'existait auparavant QUE pour les exercices à durée (seconds/
+   seconds_per_side, voir basePrescription), jamais pour les répétitions
+   comptées. */
+function clampCountRepsToIntervalWindow(ex, qty) {
+  var perRep = estimatedSecondsPerRep(ex);
+  var sides = ex.laterality === "unilateral" ? 2 : 1;
+  var budget = 36; // marge sous 40s pour la transition vers l'exercice suivant
+  var maxReps = Math.max(1, Math.floor(budget / (perRep * sides)));
+  return Math.min(qty, maxReps);
+}
+
+/* Partie 9 : estimation réaliste du nombre de tours sur 20 minutes pour
+   AMRAP/complexe (jusqu'ici aucune estimation : le volume théorique total
+   n'était jamais calculé, seul le volume d'UN tour l'était). Simple somme
+   des temps estimés des 5 exercices + transitions, puis 1200s / ce total
+   -- approximation raisonnable, pas une mesure réelle (voir limite
+   honnête en tête de section). */
+function estimateRealisticRounds(sessionExercises, fmt) {
+  if (fmt === "interval") return 4; // fixe par construction du format (4 tours de 5x60s = 20min)
+  var transitionSeconds = fmt === "complex" ? 8 : 12; // complexe = enchaînement sans repos entre mouvements du même tour
+  var totalPerRound = sessionExercises.reduce(function (sum, sx) {
+    var secs = estimateExerciseSeconds({ movement_pattern: sx.movement_pattern, laterality: sx.laterality, prescription_by_level: null }, sx.load_signature, sx.prescribed_reps, sx.prescribed_work_seconds, fmt);
+    return sum + secs + transitionSeconds;
+  }, 0);
+  if (totalPerRound <= 0) return 1;
+  return Math.max(1, Math.floor(1200 / totalPerRound));
+}
+
+/* ------------------------------------------------------------------
+   PARTIE 12 : SIMILARITÉ ENTRE EXERCICES -- utilisée pour (a) renforcer
+   la diversité au-delà de l'exclusion dure par id exact déjà existante
+   (recentExerciseIds), via une pénalité souple sur un exercice très
+   similaire à un exercice récent mais pas identique, et (b) le tirage
+   pondéré ci-dessous. ------------------------------------------------------------------ */
+function exerciseSimilarity(exA, exB) {
+  if (exA.id === exB.id) return 1.0;
+  var s = 0;
+  if (exA.movement_pattern && exA.movement_pattern === exB.movement_pattern) s += 0.5;
+  if (movementFamilyForExercise(exA) && movementFamilyForExercise(exA) === movementFamilyForExercise(exB)) s += 0.3;
+  var pm = new Set(exA.primary_muscles || []);
+  var sharedPrimary = (exB.primary_muscles || []).filter(function (m) { return pm.has(m); }).length;
+  if (sharedPrimary >= 2) s += 0.2;
+  return Math.min(1, s);
+}
+function similarityPenaltyAgainstRecent(ex, recentExercisesList) {
+  var worst = 0;
+  recentExercisesList.forEach(function (rex) { worst = Math.max(worst, exerciseSimilarity(ex, rex)); });
+  return worst * ENGINE_CONFIG_V2.similarityPenaltyWeight;
+}
+
+/* Partie 12 : tirage PONDÉRÉ par score dans la shortlist, remplace le
+   tirage uniforme ("un exercice mieux adapté doit avoir davantage de
+   chances d'être sélectionné... conserver une part d'aléatoire" --
+   demande explicite). Softmax sur le score inversé (score plus bas =
+   meilleur, voir le tri ascendant existant) avec une température qui
+   borne l'effet (jamais déterministe, jamais uniforme non plus). */
+function weightedShortlistPick(shortlist) {
+  if (shortlist.length === 1) return shortlist[0];
+  var minScore = shortlist.reduce(function (m, s) { return Math.min(m, s.score); }, Infinity);
+  var temp = ENGINE_CONFIG_V2.weightedDrawTemperature;
+  var weights = shortlist.map(function (s) { return Math.exp(-(s.score - minScore) / temp); });
+  var total = weights.reduce(function (a, b) { return a + b; }, 0);
+  var r = Math.random() * total;
+  var acc = 0;
+  for (var i = 0; i < shortlist.length; i++) {
+    acc += weights[i];
+    if (r <= acc) return shortlist[i];
+  }
+  return shortlist[shortlist.length - 1];
+}
+
+/* ------------------------------------------------------------------
+   PARTIE 14 : AUDITEUR AUTOMATIQUE INDÉPENDANT. Module séparé du moteur
+   de génération (ne partage aucun état mutable avec generateWorkout,
+   prend une séance déjà générée en entrée) -- note /100 selon les
+   pondérations demandées, échecs bloquants de sécurité indépendants de la
+   note, liste d'anomalies structurée. ------------------------------------------------------------------ */
+var AUDIT_WEIGHTS = {
+  load_fit: 20, difficulty_level: 20, reps_coherence: 15, muscular_balance: 10,
+  cumulative_fatigue: 10, format_time_coherence: 10, equipment_transitions: 5,
+  diversity: 5, objective_respect: 5
+};
+function auditSession(session, profile, catalogById, recentSessionsForVariety) {
+  var anomalies = [];
+  var breakdown = {};
+  var safetyFailed = false;
+  var p = profile;
+  var level = p.strengthLevel || "beginner";
+  var rpeTarget = rpeTargetForLevel(level, p);
+  var rpeMid = (rpeTarget[0] + rpeTarget[1]) / 2;
+  var accumulatedCost = {};
+  var effByEx = {};
+
+  session.exercises.forEach(function (sx) {
+    var ex = catalogById[sx.exercise_id];
+    if (!ex) return;
+    var eff = computeEffectiveDifficulty(ex, sx.load_signature, level, p, accumulatedCost);
+    effByEx[sx.exercise_id] = eff;
+    addFatigueCost(accumulatedCost, ex);
+
+    // --- Échecs bloquants de sécurité (indépendants de la note) ---
+    var safetyCat = loadSafetyCategory(ex);
+    var ceilings = safetyCat && LOAD_SAFETY_CEILING_KG[safetyCat];
+    if (ceilings && sx.load_signature && sx.load_signature.load_type === "kettlebell") {
+      var ceilingForLevel = ceilings[level] * sexStrengthFactor(p.sex, ex.group);
+      if (sx.load_signature.load_kg >= ceilingForLevel) {
+        safetyFailed = true;
+        anomalies.push({ session_id: session.session_id, exercise_id: ex.id, prescribed_params: sx.load_signature,
+          problem: "Charge prescrite (" + sx.load_signature.load_kg + "kg) au-dessus du plafond de sécurité du niveau (" + ceilingForLevel.toFixed(1) + "kg).",
+          severity: "bloquant", justification: "LOAD_SAFETY_CEILING_KG/" + safetyCat, suggested_fix: "Réduire la charge sous le plafond ou choisir une autre configuration de rack.", certain: true });
+      }
+    }
+    if (p.sex === "femme" && (p.strengthLevel || "beginner") === "beginner" && typeof STRICT_PULL_UP_IDS !== "undefined" && STRICT_PULL_UP_IDS.indexOf(ex.id) !== -1) {
+      safetyFailed = true;
+      anomalies.push({ session_id: session.session_id, exercise_id: ex.id, prescribed_params: {}, problem: "Traction stricte prescrite malgré l'exclusion profil féminin débutant.",
+        severity: "bloquant", justification: "requirementsMet/STRICT_PULL_UP_IDS", suggested_fix: "Vérifier requirementsMet.", certain: true });
+    }
+
+    // --- Adéquation des charges (20 pts) ---
+    if (sx.load_signature && sx.load_signature.load_type === "kettlebell" && sx.calibration_applied === false) {
+      var ratio = kettlebellLoadRatio(sx.load_signature, level, p.sex, ex.group);
+      if (ratio != null && (ratio < 0.45 || ratio > 2.2)) {
+        anomalies.push({ session_id: session.session_id, exercise_id: ex.id, prescribed_params: sx.load_signature,
+          problem: "Charge très éloignée de la référence du niveau (ratio " + ratio.toFixed(2) + ").",
+          severity: ratio < 0.3 || ratio > 2.6 ? "majeure" : "mineure", justification: "kettlebellLoadRatio", suggested_fix: "Revoir la configuration de rack choisie pour cet exercice.", certain: false });
+      }
+    }
+
+    // --- Cohérence du format et du temps (10 pts) ---
+    if (session.format === "interval" && isCountUnit(sx.prescribed_unit)) {
+      var secs = estimateExerciseSeconds(ex, sx.load_signature, sx.prescribed_reps, null, session.format);
+      if (secs > 40) {
+        anomalies.push({ session_id: session.session_id, exercise_id: ex.id, prescribed_params: { reps: sx.prescribed_reps },
+          problem: "Volume estimé (" + Math.round(secs) + "s) dépasse la fenêtre de 40s de l'intervalle.",
+          severity: "majeure", justification: "estimateExerciseSeconds", suggested_fix: "Réduire les répétitions prescrites pour cet exercice en intervalle.", certain: false });
+      }
+    }
+  });
+
+  // --- Difficulté/niveau (20 pts) : moyenne des RPE effectifs vs cible ---
+  var rpeValues = Object.keys(effByEx).map(function (k) { return effByEx[k].rpe; });
+  var avgRpe = rpeValues.length ? rpeValues.reduce(function (a, b) { return a + b; }, 0) / rpeValues.length : rpeMid;
+  var rpeGap = Math.abs(avgRpe - rpeMid);
+  breakdown.difficulty_level = Math.max(0, AUDIT_WEIGHTS.difficulty_level - rpeGap * 6);
+  if (rpeGap > 2) anomalies.push({ session_id: session.session_id, exercise_id: null, prescribed_params: { avg_rpe: avgRpe.toFixed(1), target: rpeTarget },
+    problem: "RPE moyen effectif estimé (" + avgRpe.toFixed(1) + ") très éloigné de la cible (" + rpeTarget[0] + "-" + rpeTarget[1] + ").",
+    severity: "majeure", justification: "computeEffectiveDifficulty", suggested_fix: "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.", certain: false });
+
+  // --- Équilibre musculaire (10 pts) ---
+  var balance = analyzeMuscularBalance(session.exercises);
+  var ppImbalance = Math.abs(Math.log((balance.push_pull_ratio === Infinity ? 4 : balance.push_pull_ratio) || 1));
+  var ulImbalance = Math.abs(Math.log((balance.upper_lower_ratio === Infinity ? 4 : balance.upper_lower_ratio) || 1));
+  breakdown.muscular_balance = Math.max(0, AUDIT_WEIGHTS.muscular_balance - (ppImbalance + ulImbalance) * 3);
+
+  // --- Fatigue cumulée (10 pts) ---
+  var cap = ENGINE_CONFIG_V2.fatigueResourceCapByLevel[level] || ENGINE_CONFIG_V2.fatigueResourceCapByLevel.beginner;
+  var overCap = FATIGUE_RESOURCES.reduce(function (s, r) { return s + Math.max(0, (accumulatedCost[r] || 0) - cap); }, 0);
+  breakdown.cumulative_fatigue = Math.max(0, AUDIT_WEIGHTS.cumulative_fatigue - overCap * 1.5);
+  if (overCap > 4) anomalies.push({ session_id: session.session_id, exercise_id: null, prescribed_params: accumulatedCost,
+    problem: "Fatigue cumulée au-delà du plafond sur au moins une ressource physiologique (dépassement total " + overCap.toFixed(1) + ").",
+    severity: "mineure", justification: "cumulativeFatiguePenalty/FATIGUE_RESOURCES", suggested_fix: "Remplacer un des exercices sollicitant la même ressource.", certain: false });
+
+  // --- Cohérence des répétitions (15 pts) : hors plage de calibration ---
+  var repsOk = session.exercises.every(function (sx) {
+    if (sx.prescribed_reps == null || !sx.prescription_range) return true;
+    return sx.prescribed_reps >= sx.prescription_range[0] && sx.prescribed_reps <= sx.prescription_range[1];
+  });
+  breakdown.reps_coherence = repsOk ? AUDIT_WEIGHTS.reps_coherence : AUDIT_WEIGHTS.reps_coherence * 0.4;
+
+  // --- Transitions matérielles (5 pts) ---
+  var weights = session.exercises.map(function (sx) { return sx.load_signature && sx.load_signature.load_kg; }).filter(function (w) { return w > 0; });
+  var transitions = 0;
+  for (var i = 1; i < weights.length; i++) if (weights[i] !== weights[i - 1]) transitions++;
+  breakdown.equipment_transitions = Math.max(0, AUDIT_WEIGHTS.equipment_transitions - transitions * 1.0);
+
+  // --- Diversité (5 pts) ---
+  var recentIds = new Set();
+  (recentSessionsForVariety || []).slice(0, 5).forEach(function (s) { (s.exercises || []).forEach(function (it) { if (it && it.exercise_id) recentIds.add(it.exercise_id); }); });
+  var repeatCount = session.exercises.filter(function (sx) { return recentIds.has(sx.exercise_id); }).length;
+  breakdown.diversity = Math.max(0, AUDIT_WEIGHTS.diversity - repeatCount * 2.5);
+
+  // --- Respect de l'objectif (5 pts) ---
+  var ow = objectiveWeights(p);
+  var objGap = Math.abs(avgRpe - (rpeMid)); // déjà décalé par rpeShift dans rpeTargetForLevel
+  breakdown.objective_respect = Math.max(0, AUDIT_WEIGHTS.objective_respect - objGap * 1.5);
+
+  breakdown.load_fit = Math.max(0, AUDIT_WEIGHTS.load_fit - anomalies.filter(function (a) { return a.justification === "kettlebellLoadRatio"; }).length * 6);
+  breakdown.format_time_coherence = Math.max(0, AUDIT_WEIGHTS.format_time_coherence - anomalies.filter(function (a) { return a.justification === "estimateExerciseSeconds"; }).length * 8);
+
+  var total = Object.keys(AUDIT_WEIGHTS).reduce(function (s, k) { return s + (breakdown[k] != null ? breakdown[k] : AUDIT_WEIGHTS[k]); }, 0);
+  var score = safetyFailed ? 0 : Math.round(Math.max(0, Math.min(100, total)));
+  return { score: score, breakdown: breakdown, anomalies: anomalies, safety_failed: safetyFailed, avg_rpe: avgRpe, muscular_balance: balance };
 }
 
 function EngineError(message) { this.message = message; this.name = "EngineError"; }
@@ -2141,6 +2822,15 @@ function recalibrate(event, oldCal) {
     reason = "Technique dégradée ou incertaine : réduction de la dose pour sécuriser le mouvement.";
     reduceTarget(fc);
     if (event.exercise_id === "ballistic_row") old.eligibility_status = "locked_reassessment";
+  } else if (event.fatigue_flag) {
+    // Partie 13 (demande explicite) : signal distinct de "trop dur"
+    // (perceived_difficulty) -- une fatigue excessive réduit la dose
+    // comme un retour "trop dur/trop lourd", mais SANS déclencher le
+    // blocage réservé à la douleur (event.pain_flag ci-dessus), qui reste
+    // le seul signal à exiger une réévaluation humaine complète.
+    action = "reduce";
+    reason = "Fatigue excessive signalée : réduction d'une seule variable (10 à 20 %), sans blocage ni réévaluation complète.";
+    reduceTarget(fc);
   } else if (event.perceived_difficulty === "too_hard" || loadFitOf(event) === "too_heavy") {
     action = "reduce";
     reason = "Effort excessif ou charge trop lourde signalée : réduction d'une seule variable de 10 à 20 %.";
@@ -3017,7 +3707,7 @@ async function handleSubmitFeedback(session, answers) {
       // seulement de l'exercice et de la charge.
       format: ex.format,
       perceived_difficulty: a.perceived_difficulty, technique_quality: a.technique_quality,
-      load_fit: a.load_fit, pain_flag: a.pain_flag,
+      load_fit: a.load_fit, pain_flag: a.pain_flag, fatigue_flag: a.fatigue_flag,
       prescribed_unit: ex.prescribed_unit, prescribed_quantity: ex.prescribed_quantity,
       prescribed_work_seconds: ex.prescribed_work_seconds, calibration_range: ex.calibration_range,
       timestamp: new Date().toISOString()
@@ -3030,10 +3720,14 @@ async function handleSubmitFeedback(session, answers) {
     feedbackResults.push({
       exercise_id: ex.exercise_id, variant_id: ex.variant_id, name: ex.name,
       perceived_difficulty: a.perceived_difficulty, technique_quality: a.technique_quality,
-      load_fit: a.load_fit, pain_flag: !!a.pain_flag,
+      load_fit: a.load_fit, pain_flag: !!a.pain_flag, fatigue_flag: !!a.fatigue_flag,
       action: result.action, reason: result.reason
     });
     movementFamilyProfile = applyMovementFamilyFeedback(movementFamilyProfile, ex.exercise_id, loadFitOf(event), catalogById, event.perceived_difficulty);
+    // Partie 1 (demande explicite) : technique et fatigue agrégées SÉPARÉMENT
+    // du score de force/charge ci-dessus (jamais déduites l'une de l'autre).
+    movementFamilyProfile = applyMovementFamilyTechniqueFeedback(movementFamilyProfile, ex.exercise_id, event.technique_quality, catalogById);
+    movementFamilyProfile = applyMovementFamilyFatigueFeedback(movementFamilyProfile, ex.exercise_id, event.fatigue_flag, catalogById);
   }
   var completedAt = new Date().toISOString();
   await dbUpdateSession(session.session_id, { status: "completed", completed_at: completedAt, feedback_results: feedbackResults });
@@ -4049,6 +4743,7 @@ function renderFeedbackView(session) {
           }).join("") + '</div></div>';
       }).join("") +
       '<div class="toggle-row"><span>Douleur ressentie</span><label class="switch"><input type="checkbox" data-field="pain_flag"><span class="track"></span></label></div>' +
+    '<div class="toggle-row"><span>Fatigue excessive (distincte de "trop dur")</span><label class="switch"><input type="checkbox" data-field="fatigue_flag"><span class="track"></span></label></div>' +
       '</div>';
   });
   html += '<button class="btn primary" id="submitFeedbackBtn" type="button">Valider mes retours</button>';
@@ -4080,7 +4775,7 @@ function attachFeedbackEvents(session) {
     submit.disabled = true; submit.textContent = "Enregistrement…";
     var answers = [];
     document.querySelectorAll(".feedback-block").forEach(function (block) {
-      var a = { perceived_difficulty: "well_calibrated", technique_quality: "clean", load_fit: "good", pain_flag: false };
+      var a = { perceived_difficulty: "well_calibrated", technique_quality: "clean", load_fit: "good", pain_flag: false, fatigue_flag: false };
       block.querySelectorAll(".feedback-group").forEach(function (group) {
         var field = group.dataset.field;
         var sel = group.querySelector(".choice-pill.selected");
@@ -4088,6 +4783,8 @@ function attachFeedbackEvents(session) {
       });
       var painInput = block.querySelector('input[data-field="pain_flag"]');
       a.pain_flag = !!(painInput && painInput.checked);
+      var fatigueInput = block.querySelector('input[data-field="fatigue_flag"]');
+      a.fatigue_flag = !!(fatigueInput && fatigueInput.checked);
       answers.push(a);
     });
     try {
@@ -5177,6 +5874,13 @@ function renderProfil() {
     '<select id="f_technical_level">' + ["beginner", "intermediate", "advanced"].map(function (lv) {
       return '<option value="' + lv + '"' + (p.technicalLevel === lv ? " selected" : "") + '>' + LEVEL_LABELS[lv] + '</option>';
     }).join("") + '</select></label>' +
+    // Partie 11 (demande explicite) : objectif de séance -- un seul
+    // objectif existait jusqu'ici (general_full_body_conditioning, figé,
+    // aucun sélecteur) -- voir TRAINING_GOALS/OBJECTIVE_WEIGHTS.
+    '<label class="field"><span class="label-text">Objectif de séance</span>' +
+    '<select id="f_training_goal">' + TRAINING_GOALS.map(function (g) {
+      return '<option value="' + g[0] + '"' + ((p.trainingGoal || "general_full_body_conditioning") === g[0] ? " selected" : "") + '>' + esc(g[1]) + '</option>';
+    }).join("") + '</select></label>' +
     '<div class="sub" style="margin-top:-6px;">Exemple : fort mais technique limitée -> accès aux charges adaptées à ta force sur des mouvements simples, le temps de progresser techniquement. Technique avancée mais force en reprise -> mouvements plus complexes débloqués, avec un volume/une charge réduits.</div>' +
     '<button class="btn primary" id="saveProfilBtn" type="button">' + (creatingNew ? "Créer ce profil" : "Mettre à jour") + '</button>' +
     '</div>';
@@ -5444,7 +6148,8 @@ function attachProfilEvents() {
       stableStepOrBox: $("#f_stepbox").checked,
       trxAvailable: $("#f_trx").checked,
       strengthLevel: $("#f_strength_level").value,
-      technicalLevel: $("#f_technical_level").value
+      technicalLevel: $("#f_technical_level").value,
+      trainingGoal: $("#f_training_goal") ? $("#f_training_goal").value : ((STATE.profile && STATE.profile.trainingGoal) || "general_full_body_conditioning")
     };
     try { await handleSaveProfile(formData); } catch (e) { console.error(e); showToast("Erreur pendant l'enregistrement du profil."); }
     save.disabled = false;

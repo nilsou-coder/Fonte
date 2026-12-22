@@ -1,0 +1,1008 @@
+[
+  {
+    "profile": "rack_lourd",
+    "format": "complex",
+    "score": 69,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 71,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589403_2mbmi4ef",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.3",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.3) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 71,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589409_wf5kbot2",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.3",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.3) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 71,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589410_vv57b3i8",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.2",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.2) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "complex",
+    "score": 71,
+    "anomalies": [
+      {
+        "session_id": "id_1797969590431_yso6mt0e",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.4",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.4) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "complex",
+    "score": 71,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 71,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 72,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 72,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589396_kde7uk2s",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.2",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.2) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 72,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589404_k2bynd0l",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.5",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.5) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "amrap",
+    "score": 72,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "complex",
+    "score": 72,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "amrap",
+    "score": 72,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 72,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 73,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589407_fvjas7mu",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.2",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.2) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 73,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589411_97yzt8ch",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.2",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.2) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "complex",
+    "score": 73,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589431_29llrqol",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.4",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.4) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "complex",
+    "score": 73,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "amrap",
+    "score": 73,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "amrap",
+    "score": 73,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 73,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "complex",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "complex",
+    "score": 74,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589391_ondccq30",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.4",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.4) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589394_x1efcp3o",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.4",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.4) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589401_4iotps79",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.4",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.4) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589405_04y3rmu5",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.5",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.5) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589405_9wmwcp54",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.4",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.4) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "complex",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 74,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589409_qskq7wpx",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.4",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.4) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "complex",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "homme_avance",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "homme_avance",
+    "format": "amrap",
+    "score": 75,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "amrap",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "amrap",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "amrap",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "complex",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 76,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 77,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 77,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "complex",
+    "score": 77,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "complex",
+    "score": 77,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "amrap",
+    "score": 77,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 77,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "interval",
+    "score": 77,
+    "anomalies": [
+      {
+        "session_id": "id_1797969591191_qvjkdrys",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.3",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.3) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "homme_avance",
+    "format": "amrap",
+    "score": 77,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "homme_avance",
+    "format": "amrap",
+    "score": 77,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "amrap",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "amrap",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "complex",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "amrap",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "complex",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "objectif_force",
+    "format": "amrap",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "homme_avance",
+    "format": "amrap",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "homme_avance",
+    "format": "complex",
+    "score": 78,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 79,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 79,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "rack_lourd",
+    "format": "complex",
+    "score": 79,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "materiel_complet",
+    "format": "amrap",
+    "score": 79,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "homme_avance",
+    "format": "amrap",
+    "score": 79,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "avance",
+    "format": "amrap",
+    "score": 80,
+    "anomalies": [],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "interval",
+    "score": 80,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589421_hyw2orzn",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.2",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.2) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  },
+  {
+    "profile": "force_elevee_technique_faible",
+    "format": "complex",
+    "score": 80,
+    "anomalies": [
+      {
+        "session_id": "id_1797969589422_zho5th3v",
+        "exercise_id": null,
+        "prescribed_params": {
+          "avg_rpe": "5.1",
+          "target": [
+            7,
+            8
+          ]
+        },
+        "problem": "RPE moyen effectif estimé (5.1) très éloigné de la cible (7-8).",
+        "severity": "majeure",
+        "justification": "computeEffectiveDifficulty",
+        "suggested_fix": "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.",
+        "certain": false
+      }
+    ],
+    "safety_failed": false
+  }
+]

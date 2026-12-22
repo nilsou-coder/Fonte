@@ -1,0 +1,106 @@
+{
+  "too_easy_pullup_chain": [
+    {
+      "i": 0,
+      "action": "maintain",
+      "quantity_target": 10,
+      "eligibility": "active"
+    },
+    {
+      "i": 1,
+      "action": "progress",
+      "quantity_target": 11,
+      "eligibility": "active"
+    },
+    {
+      "i": 2,
+      "action": "progress",
+      "quantity_target": 12,
+      "eligibility": "active"
+    },
+    {
+      "i": 3,
+      "action": "maintain",
+      "quantity_target": 12,
+      "eligibility": "active"
+    },
+    {
+      "i": 4,
+      "action": "maintain",
+      "quantity_target": 12,
+      "eligibility": "active"
+    }
+  ],
+  "too_hard_pushup": [
+    {
+      "i": 0,
+      "action": "reduce",
+      "quantity_target": 9,
+      "eligibility": "active"
+    },
+    {
+      "i": 1,
+      "action": "reduce",
+      "quantity_target": 8,
+      "eligibility": "active"
+    },
+    {
+      "i": 2,
+      "action": "reduce",
+      "quantity_target": 7,
+      "eligibility": "active"
+    },
+    {
+      "i": 3,
+      "action": "reduce",
+      "quantity_target": 6,
+      "eligibility": "active"
+    },
+    {
+      "i": 4,
+      "action": "reduce",
+      "quantity_target": 5,
+      "eligibility": "active"
+    }
+  ],
+  "pain_pushup": [
+    {
+      "i": 0,
+      "action": "block",
+      "quantity_target": 10,
+      "eligibility": "blocked_pending_review"
+    }
+  ],
+  "fatigue_pushup": [
+    {
+      "i": 0,
+      "action": "reduce",
+      "quantity_target": 9,
+      "eligibility": "active"
+    },
+    {
+      "i": 1,
+      "action": "reduce",
+      "quantity_target": 8,
+      "eligibility": "active"
+    },
+    {
+      "i": 2,
+      "action": "reduce",
+      "quantity_target": 7,
+      "eligibility": "active"
+    },
+    {
+      "i": 3,
+      "action": "reduce",
+      "quantity_target": 6,
+      "eligibility": "active"
+    },
+    {
+      "i": 4,
+      "action": "reduce",
+      "quantity_target": 5,
+      "eligibility": "active"
+    }
+  ]
+}
