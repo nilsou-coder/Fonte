@@ -143,5 +143,35 @@ function defaultProfile(overrides) {
   check('score de technique positif après un retour "clean", indépendant du score de force', entry.technique.score > 0);
 })();
 
+// --- Complexes : une seule charge, mouvements chargés à la suite, positions groupées ---
+(function () {
+  const p = defaultProfile({ kettlebellRackEnabled: true, kettlebellCount: 0, kettlebellRack: [
+    { weightKg: 8, count: 2, equipmentType: 'kettlebell' }, { weightKg: 16, count: 2, equipmentType: 'kettlebell' }, { weightKg: 24, count: 1, equipmentType: 'kettlebell' }] });
+  let oneLoad = true, contiguous = true, grouped = true;
+  for (let i = 0; i < 200; i++) {
+    const ex = ctx.generateWorkout(p, catalog, [], {}, [], 'complex').exercises;
+    const loaded = ex.map(e => ctx.isLoadedSessionExercise(e) ? '1' : '0').join('');
+    if (new Set(ex.filter(e => ctx.isLoadedSessionExercise(e)).map(e => e.load_signature.load_kg)).size > 1) oneLoad = false;
+    if ((loaded.match(/1+/g) || []).length > 1) contiguous = false;
+    const pos = ex.map(e => ctx.exercisePosition(e));
+    if (pos.filter((q, k) => k === 0 || q !== pos[k - 1]).length !== new Set(pos).size) grouped = false;
+  }
+  check('complexe : une seule charge', oneLoad);
+  check('complexe : mouvements chargés à la suite', contiguous);
+  check('complexe : positions regroupées', grouped);
+  check('chaque exercice a une position connue', catalog.every(e => ctx.POSITION_ORDER.indexOf(ctx.exercisePosition(e)) !== -1));
+})();
+
+// --- Objectif force : jamais plus de répétitions que l'objectif général ---
+(function () {
+  function meanReps(goal) {
+    let s = 0, n = 0;
+    for (let i = 0; i < 300; i++) ctx.generateWorkout(defaultProfile({ trainingGoal: goal }), catalog, [], {}, [], 'amrap').exercises
+      .forEach(e => { if (/reps/.test(e.prescribed_unit)) { s += e.prescribed_quantity; n++; } });
+    return s / n;
+  }
+  check('force < général en répétitions', meanReps('strength') < meanReps('general_full_body_conditioning'));
+})();
+
 console.log('\n' + passed + ' tests réussis, ' + failed + ' échoués.');
 process.exit(failed ? 1 : 0);

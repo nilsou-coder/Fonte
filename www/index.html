@@ -224,6 +224,54 @@
   .progress-bar { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 14px; }
   .progress-bar .fill { height: 100%; background: var(--accent); transition: width .2s linear; }
 
+  /* Écran d'effort : lisible à distance, consignes repliées. */
+  body.effort header.topbar { display: none; }
+  body.effort main { padding-top: calc(12px + var(--safe-top)); }
+  .timer-ring.compact { width: 132px; height: 132px; }
+  .timer-ring.compact .timer-big { font-size: 34px; }
+  .effort-wrap .timer-phase { margin-bottom: 10px; }
+  .effort-wrap .timer-sub { margin-top: 8px; }
+  .effort-controls > button.btn { flex: 1 1 auto; width: auto; min-width: 0; padding: 12px 4px; font-size: 14px; white-space: nowrap; }
+  .effort-list { margin-top: 12px; }
+  .effort-item { border-bottom: 1px solid var(--border); }
+  .effort-item:last-child { border-bottom: none; }
+  .effort-main {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 9px 0;
+    background: none; border: none; color: var(--fg); font-family: inherit; text-align: left; cursor: pointer;
+  }
+  .effort-text { flex: 1; min-width: 0; }
+  .effort-name { display: block; font-size: 18px; font-weight: 700; line-height: 1.2; }
+  .effort-load { display: block; font-size: 15px; color: var(--fg-muted); margin-top: 3px; }
+  .effort-qty { font-size: 24px; font-weight: 700; color: var(--accent); line-height: 1.05; text-align: right; flex-shrink: 0; }
+  .effort-qty small { display: block; font-size: 13px; font-weight: 600; margin-top: 2px; }
+  .effort-chev { color: var(--fg-muted); font-size: 14px; flex-shrink: 0; transition: transform .15s; }
+  .effort-main[aria-expanded="true"] .effort-chev { transform: rotate(180deg); }
+  .effort-notes { font-size: 15px; line-height: 1.45; color: var(--fg-muted); padding: 0 0 12px; }
+  .effort-notes .ex-flags { margin-top: 8px; }
+  .effort-solo { text-align: center; }
+  .effort-solo .effort-main { flex-direction: column; gap: 6px; padding: 14px 0 10px; }
+  .effort-solo .effort-text { flex: none; width: 100%; text-align: center; }
+  .effort-solo .effort-name { font-size: 28px; }
+  .effort-solo .effort-load { font-size: 20px; margin-top: 6px; }
+  .position-title { font-size: 13px; font-weight: 700; color: var(--fg-muted); margin: 12px 0 6px; }
+  .effort-list .position-title { margin: 10px 0 0; }
+  #flashOverlay { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 70; }
+
+  /* Profil en sections repliables + assistant de création. */
+  details.section > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; min-height: 44px; }
+  details.section > summary::-webkit-details-marker { display: none; }
+  details.section > summary .sec-text { flex: 1; min-width: 0; }
+  details.section > summary .sec-title { display: block; font-size: 17px; font-weight: 700; }
+  details.section > summary .sec-value { display: block; font-size: 13px; color: var(--fg-muted); margin-top: 2px; }
+  details.section > summary::after { content: "▾"; color: var(--fg-muted); transition: transform .15s; }
+  details.section[open] > summary::after { transform: rotate(180deg); }
+  details.section .sec-body { padding-top: 12px; }
+  .wizard-progress { display: flex; gap: 6px; margin: 4px 0 14px; }
+  .wizard-progress span { flex: 1; height: 5px; border-radius: 999px; background: var(--surface-2); }
+  .wizard-progress span.done { background: var(--accent); }
+  .volume-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .volume-row input { flex: 1; min-width: 0; accent-color: var(--accent); height: 32px; }
+
   .feedback-block { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 12px; }
   .feedback-block h3 { font-size: 15px; margin-bottom: 10px; }
   .feedback-group { margin-bottom: 10px; }
@@ -325,6 +373,7 @@
     <div class="empty-state"><div class="es-icon">⏳</div>Chargement…</div>
   </main>
 </div>
+<div id="flashOverlay" aria-hidden="true"></div>
 <div class="toast" id="toast"></div>
 <!-- Région d'annonce accessible du minuteur (demande explicite : "fiabilité" ->
      "annonce accessible du décompte"). Volontairement HORS de #mainView
@@ -1580,6 +1629,103 @@ function sequenceExercises(exercises) {
   }
 }
 
+/* --- Complexes : ordre par charge puis par position ---------------------
+   Demande explicite : "dans un complexe, mettre les mouvements à charge à
+   la suite et groupés selon la position assis / debout / allongé".
+   Position de travail déduite du movement_pattern, avec une courte liste
+   d'exceptions par id. Fonctionne sur un exercice du catalogue comme sur un
+   exercice de séance déjà enregistrée (exercise_id). */
+var POSITION_ORDER = ["barre", "debout", "genoux", "assis", "sol"];
+var POSITION_LABELS = { barre: "À la barre", debout: "Debout", genoux: "À genoux", assis: "Assis", sol: "Allongé / au sol" };
+var POSITION_BY_ID = {
+  wall_pushup: "debout", trx_chest_press: "debout", trx_chest_press_unilateral: "debout",
+  trx_chest_fly: "debout", floor_l_sit: "assis", half_kneeling_press: "genoux", pike_pushup: "sol"
+};
+function exercisePosition(ex) {
+  var id = ex.exercise_id || ex.id;
+  if (POSITION_BY_ID[id]) return POSITION_BY_ID[id];
+  var pat = ex.movement_pattern || "";
+  if (/^vertical_pull|^hanging/.test(pat)) return "barre";
+  if (/kneeling/.test(pat)) return "genoux";
+  if (/seated/.test(pat)) return "assis";
+  if (/^trx_(hip_extension|anti_)/.test(pat)) return "sol";
+  if (/^trx_/.test(pat)) return "debout";
+  if (/loaded_carry|dynamic_loaded/.test(pat)) return "debout";
+  if (/^horizontal_push|^horizontal_pull_anti_rotation|^hip_extension|^spinal_extension|^elbow_extension_lying|^anti_|^trunk_flexion|^full_body_transitional/.test(pat)) return "sol";
+  return "debout";
+}
+function isLoadedSessionExercise(sx) { return !!(sx.load_signature && sx.load_signature.load_type === "kettlebell"); }
+
+/* Essaie les ordres possibles (5 mouvements = 120) et garde le moins
+   coûteux. Priorités, dans l'ordre : mouvements chargés d'un seul bloc,
+   puis même charge à la suite, puis positions regroupées. À égalité, les
+   mouvements les plus exigeants passent en premier. */
+function sequenceComplexExercises(exercises) {
+  var n = exercises.length;
+  if (n <= 2 || n > 7) return exercises.slice();
+  var info = exercises.map(function (sx) {
+    var sig = sx.load_signature || {}, loaded = isLoadedSessionExercise(sx);
+    return { loaded: loaded, weight: loaded ? sig.load_kg + "|" + sig.equipment_type : "", count: loaded ? sig.load_count : 0,
+      pos: POSITION_ORDER.indexOf(exercisePosition(sx)), intensity: exerciseIntensity(sx), region: bodyRegion(sx.group) };
+  });
+  var best = null, bestCost = Infinity;
+  function costOf(order) {
+    var cost = 0, blocks = 0;
+    for (var i = 0; i < n; i++) {
+      var a = info[order[i]], prev = i ? info[order[i - 1]] : null;
+      if (a.loaded && !(prev && prev.loaded)) blocks++;
+      cost += 0.05 * i * a.intensity;
+      if (!prev) continue;
+      if (a.loaded && prev.loaded) {
+        if (a.weight !== prev.weight) cost += 200;
+        else if (a.count !== prev.count) cost += 6;
+      }
+      if (a.pos !== prev.pos) cost += 20 + 2 * Math.abs(a.pos - prev.pos);
+      if (a.region === prev.region) cost += 0.5;
+    }
+    return cost + Math.max(0, blocks - 1) * 10000;
+  }
+  (function permute(order, left) {
+    if (!left.length) {
+      var cost = costOf(order);
+      if (cost < bestCost) { bestCost = cost; best = order; }
+      return;
+    }
+    left.forEach(function (idx, k) { permute(order.concat(idx), left.slice(0, k).concat(left.slice(k + 1))); });
+  })([], exercises.map(function (_, i) { return i; }));
+  return best.map(function (i) { return exercises[i]; });
+}
+
+/* Charge unique pour tout le complexe quand le rack contient plusieurs
+   poids. Un poids n'est retenu que si CHAQUE mouvement choisi reste autorisé
+   avec lui (requirementsMet : quantité, implément, plafonds de sécurité).
+   Parmi les poids valables, on garde le plus proche de l'effort visé.
+   Retourne null si aucun poids ne convient à tous : chaque mouvement garde
+   alors sa propre charge, et l'ordre limite les changements. */
+function commonComplexLoadProfile(chosen, p, level) {
+  if (!p.kettlebellRackEnabled || !Array.isArray(p.kettlebellRack) || !p.kettlebellRack.length) return null;
+  var byKey = {};
+  effectiveRackList(p).forEach(function (r) {
+    if (!r || !(r.weightKg > 0) || !(r.count > 0)) return;
+    var type = r.equipmentType || "kettlebell", key = r.weightKg + "|" + type;
+    if (!byKey[key] || byKey[key].count < r.count) byKey[key] = { weightKg: r.weightKg, count: r.count, type: type };
+  });
+  var target = rpeTargetForLevel(level, p), mid = (target[0] + target[1]) / 2;
+  var best = null, bestGap = Infinity;
+  Object.keys(byKey).forEach(function (key) {
+    var r = byKey[key];
+    var trial = Object.assign({}, p, { kettlebellRackEnabled: false, kettlebellWeightKg: r.weightKg, kettlebellCount: r.count, equipmentType: r.type });
+    if (!chosen.every(function (ex) { return requirementsMet(ex, trial); })) return;
+    var gap = 0;
+    chosen.forEach(function (ex) {
+      if (!usesKettlebellLoad(ex, trial, level)) return;
+      gap += Math.abs(computeEffectiveDifficulty(ex, loadSignature(ex, trial, level), level, p, {}).rpe - mid);
+    });
+    if (gap < bestGap) { bestGap = gap; best = trial; }
+  });
+  return best;
+}
+
 function computeHistoryPenalty(ex, completedHistory, now) {
   var penalty = 0;
   var exid = ex.id, pattern = ex.movement_pattern;
@@ -1942,14 +2088,15 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   // difficulté effective (partie 4) d'un exercice tienne compte de la
   // fatigue déjà engagée par les exercices précédents de CETTE séance.
   var accumulatedFatigueCostBuild = {};
+  var complexLoadProfile = fmt === "complex" ? commonComplexLoadProfile(chosen, p, effectiveStrengthLevel) : null;
   var exercises = chosen.map(function (ex) {
     // Partie 2-3 (demande explicite) : optimisation conjointe charge +
     // répétitions quand un rack multi-poids propose plusieurs
     // configurations réellement différentes pour CET exercice -- reste
     // null (comportement STRICTEMENT inchangé) pour tout profil à poids
     // unique ou rack à une seule valeur réelle (voir bestRackCandidateForExercise).
-    var rackOverride = bestRackCandidateForExercise(ex, p, effectiveStrengthLevel, fmt, accumulatedFatigueCostBuild);
-    var pForEx = rackOverride ? Object.assign({}, p, { kettlebellWeightKg: rackOverride.weightKg, kettlebellCount: rackOverride.count, equipmentType: rackOverride.equipmentType }) : p;
+    var rackOverride = complexLoadProfile ? null : bestRackCandidateForExercise(ex, p, effectiveStrengthLevel, fmt, accumulatedFatigueCostBuild);
+    var pForEx = rackOverride ? Object.assign({}, p, { kettlebellWeightKg: rackOverride.weightKg, kettlebellCount: rackOverride.count, equipmentType: rackOverride.equipmentType }) : (complexLoadProfile || p);
     var sig = loadSignature(ex, pForEx, effectiveStrengthLevel);
     var loadFactor = kettlebellLoadRepFactor(ex, effectiveStrengthLevel, sig, p.sex);
     // Accentuation demandée pour les exercices suspendus (barre de
@@ -2050,15 +2197,15 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     };
   });
 
-  exercises = sequenceExercises(exercises);
+  exercises = fmt === "complex" ? sequenceComplexExercises(exercises) : sequenceExercises(exercises);
 
   var timing;
   if (fmt === "interval") {
     timing = { total_seconds: 1200, slot_seconds: 60, work_window_seconds: 40, transition_seconds: 20, rounds: 4,
       work_rule: "40 secondes d'effort, 20 secondes de récupération, un exercice différent à chaque minute parmi les 5. 4 tours complets (20 minutes)." };
   } else if (fmt === "complex") {
-    // Repos = temps de travail du tour qui vient d'être fait (demande
-    // utilisateur), pas une durée fixe : calculé en direct par le minuteur
+    // Repos = MOITIÉ du temps de travail du tour qui vient d'être fait (voir
+    // complexRestSecondsForCompletedRound), pas une durée fixe : calculé en direct par le minuteur
     // (startTimer/tickTimer), donc pas de rest_between_rounds_seconds fixe ici.
     // "rounds" n'est plus un objectif chiffré (demande explicite : "je ne
     // veux pas d'objectif de 6 tours") mais, comme l'AMRAP, un maximum de
@@ -2066,7 +2213,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     // minutes (et non en plus) — le minuteur s'arrête à 20:00 quel que soit
     // le nombre de tours bouclés à ce moment-là (voir startTimer/tickTimer).
     timing = { total_seconds: 1200, rounds: "as_many_as_possible",
-      work_rule: "Complexe : enchaîne les 5 mouvements à la suite sans t'arrêter (repose la kettlebell seulement si besoin), puis récupère aussi longtemps que le tour vient de durer avant de relancer. Fais un maximum de tours sur 20 minutes au total (récupération comprise) — technique propre avant vitesse." };
+      work_rule: "Enchaîne les 5 mouvements sans pause : les mouvements chargés se suivent et les positions sont regroupées, pour garder la charge en main le plus possible. Récupère ensuite la moitié du temps que le tour vient de durer. Fais un maximum de tours en 20 minutes, récupération comprise. Technique propre avant vitesse." };
   } else {
     timing = { total_seconds: 1200, rounds: "as_many_as_possible",
       work_rule: "20 minutes en continu : enchaîne les 5 exercices dans l'ordre, autant de tours que possible, en gardant une technique propre." };
@@ -2435,6 +2582,9 @@ function singleWeightRpeNudge(pres, ex, sig, level, p, accumulatedCostBefore) {
   var delta = diff > 0 ? -step : step;
   var nextQty = Math.max(pres.calibration_range[0], Math.min(pres.calibration_range[1], pres.target_quantity + delta));
   if (nextQty === pres.target_quantity) return pres;
+  // Objectif à répétitions basses (force) : une charge trop légère ne se
+  // compense pas en ajoutant des répétitions, ce qui annulait l'objectif.
+  if (delta > 0 && objectiveWeights(p).repBias < 0) return pres;
   var clone = Object.assign({}, pres);
   clone.target_quantity = nextQty;
   clone.target_reps = nextQty;
@@ -2961,7 +3111,8 @@ var STATE = {
   hiddenExerciseIds: {}, hideExerciseConfirmId: null, libShowHidden: false,
   catalogAll: (typeof EXERCISE_CATALOG !== "undefined" ? EXERCISE_CATALOG : []),
   historyDeleteConfirmId: null,
-  calMap: {}, currentSession: null, history: [], soundOn: true,
+  calMap: {}, currentSession: null, history: [], soundOn: true, soundVolume: 67, flashOn: false,
+  profileDraft: null, profileFormEpoch: 0, profileWizardStep: 0, profileOpen: {},
   timer: null, loading: true, libFilter: { query: "", level: "all", group: "all" },
   libEditing: {},
   // formatChoice : format demandé explicitement avant de générer ("random"
@@ -3636,7 +3787,8 @@ async function handleSaveProfile(formData) {
     stableStepOrBox: formData.stableStepOrBox,
     trxAvailable: formData.trxAvailable,
     strengthLevel: formData.strengthLevel,
-    technicalLevel: formData.technicalLevel
+    technicalLevel: formData.technicalLevel,
+    trainingGoal: formData.trainingGoal || base.trainingGoal
   });
   if (!p.id) p.id = "p_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1000);
   p.updated_at = new Date().toISOString();
@@ -3655,8 +3807,7 @@ async function handleSaveProfile(formData) {
   // Brouillon d'édition du rack (voir renderRackEditor) : réinitialisé pour
   // qu'une prochaine ouverture du formulaire reparte des valeurs
   // réellement enregistrées sur CE profil, pas d'un brouillon obsolète.
-  STATE.profileRackDraft = null;
-  STATE.profileRackEnabled = null;
+  resetProfileForm();
   showToast(creatingNew ? "Profil créé et activé." : "Profil mis à jour.");
   setTab("seance");
 }
@@ -3667,6 +3818,7 @@ async function handleDeleteProfile(profileId) {
     await dbDeleteProfileCascade(profileId);
     delete STATE.profiles[profileId];
     STATE.profileDeleteConfirmId = null;
+    resetProfileForm();
     var remainingIds = Object.keys(STATE.profiles);
     if (STATE.activeProfileId === profileId) {
       STATE.activeProfileId = remainingIds[0] || null;
@@ -3772,6 +3924,12 @@ async function handleSkipFeedback(session) {
 /* --- Rendu : navigation --- */
 
 function setTab(tab) {
+  // Quitter le Profil sans enregistrer abandonne les modifications ; une
+  // création en cours, elle, est conservée.
+  if (STATE.tab === "profil" && tab !== "profil") {
+    captureProfileDraft();
+    if (STATE.profile && STATE.profileFormMode !== "new") resetProfileForm();
+  }
   STATE.tab = tab;
   document.querySelectorAll("#tabsNav button").forEach(function (b) {
     b.classList.toggle("active", b.dataset.tab === tab);
@@ -3849,7 +4007,7 @@ function renderSeance() {
   html += '<div class="sub">' + esc(s.timing.work_rule) + '</div>';
   html += '<div style="margin-top:10px;">';
   s.exercises.forEach(function (ex, i) {
-    html += renderExerciseItem(ex, i + 1);
+    html += positionTitle(s, i) + renderExerciseItem(ex, i + 1);
   });
   html += '</div>';
   html += '<div class="btn-row" style="margin-top:6px;">';
@@ -3881,10 +4039,26 @@ function renderSeance() {
    "pas besoin d'indiquer le nombre de répétition vu qu'il s'agit d'un temps
    de travail fixe avec changement à chaque intervalle"). Fonction pure
    (aucune dépendance au DOM) pour rester testable hors navigateur. */
+var UNIT_LABELS_FR = {
+  reps: "reps", reps_per_side: "reps par côté", seconds: "s", seconds_per_side: "s par côté",
+  steps_per_side: "pas par côté", drags_per_side: "tirages par côté",
+  circles_per_direction: "cercles par sens", total_alternating_reps: "reps alternées"
+};
+function unitLabelFr(unit) { return UNIT_LABELS_FR[unit] || (unit || "").replace(/_/g, " "); }
+
+/* Titre de position (complexes uniquement), affiché au premier mouvement de
+   chaque groupe. */
+function positionTitle(session, i) {
+  if (session.format !== "complex") return "";
+  var pos = exercisePosition(session.exercises[i]);
+  if (i > 0 && exercisePosition(session.exercises[i - 1]) === pos) return "";
+  return '<div class="position-title">' + esc(POSITION_LABELS[pos]) + '</div>';
+}
+
 function exerciseQtyLabel(ex) {
   if (ex.format === "interval") return "40 s d'effort";
   var qty = ex.prescribed_quantity;
-  var unit = (ex.prescribed_unit || "").replace(/_/g, " ");
+  var unit = unitLabelFr(ex.prescribed_unit);
   return qty != null ? (qty + " " + unit) : ((ex.prescribed_work_seconds || "") + " s");
 }
 
@@ -4151,18 +4325,35 @@ async function handleExportSessionImage(sessionArg) {
 
 /* --- Minuteur --- */
 
+/* Volume 0-100 -> gain : courbe au carré, plus régulière à l'oreille. 67
+   (valeur par défaut) redonne le gain historique de 0.45. */
+function beepGain() {
+  var v = Math.max(0, Math.min(100, Number(STATE.soundVolume))) / 100;
+  return v * v;
+}
+
+/* Flash de l'écran sur les mêmes instants que les bips (option du profil,
+   désactivée par défaut). Vert = effort, ambre = récupération, blanc =
+   décompte ou fin. Jamais plus d'un flash par seconde. */
+function flashScreen(freq) {
+  var el = $("#flashOverlay");
+  if (!el || !el.animate) return;
+  var t = STATE.timer, countdown = freq < 1000;
+  el.style.background = countdown || !t || freq > 1200 ? "#fff" : (t.phase === "rest" ? "#ffb300" : "#2ecc71");
+  el.animate([{ opacity: countdown ? 0.45 : 0.95 }, { opacity: 0 }], { duration: countdown ? 220 : 650, easing: "ease-out" });
+}
+
 function beep(freq, durMs) {
-  if (!STATE.soundOn) return;
+  if (STATE.flashOn) flashScreen(freq || 880);
+  var peak = beepGain();
+  if (!STATE.soundOn || peak < 0.0002) return;
   try {
     var ctx = STATE._actx || (STATE._actx = new (window.AudioContext || window.webkitAudioContext)());
     var osc = ctx.createOscillator(); var gain = ctx.createGain();
     osc.frequency.value = freq || 880; osc.type = "sine";
     osc.connect(gain); gain.connect(ctx.destination);
     gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    // Volume augmenté (demande explicite "augmente le volume du bip") :
-    // 0.15 -> 0.45 (x3). Reste sous 1.0 pour éviter toute saturation/
-    // écrêtage audible sur les haut-parleurs de téléphone.
-    gain.gain.exponentialRampToValueAtTime(0.45, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(peak, ctx.currentTime + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (durMs || 150) / 1000);
     osc.start(); osc.stop(ctx.currentTime + (durMs || 150) / 1000 + 0.02);
   } catch (e) { /* audio indisponible : silencieux */ }
@@ -4228,6 +4419,7 @@ function startTimer(session) {
   }
   requestWakeLock();
   render();
+  window.scrollTo(0, 0);
   tickTimer();
 }
 
@@ -4366,7 +4558,7 @@ function tickTimer() {
       if (finished) break;
     }
     if (!finished) {
-      renderTimerInPlace();
+      updateTimerTick();
       tickTimer();
     }
   }, 1000);
@@ -4439,11 +4631,11 @@ function fmtMMSS(totalSec) {
 // zéro à chaque appel (renderTimerInPlace réécrit tout le innerHTML à chaque
 // tick, voir tickTimer), donc pas d'état DOM à synchroniser : percent est
 // simplement dérivé des compteurs du minuteur au moment du rendu.
-function renderTimerRing(percent, phase, innerHtml) {
+function renderTimerRing(percent, phase, innerHtml, compact) {
   var p = Math.max(0, Math.min(1, percent || 0));
   var r = 90, circumference = 2 * Math.PI * r;
   var offset = circumference * (1 - p);
-  return '<div class="timer-ring">' +
+  return '<div class="timer-ring' + (compact ? " compact" : "") + '">' +
     '<svg width="200" height="200" viewBox="0 0 200 200" aria-hidden="true">' +
     '<circle class="ring-track" cx="100" cy="100" r="' + r + '"></circle>' +
     '<circle class="ring-fill ' + (phase === "rest" ? "rest" : "work") + '" cx="100" cy="100" r="' + r + '" ' +
@@ -4453,9 +4645,71 @@ function renderTimerRing(percent, phase, innerHtml) {
     '</div>';
 }
 
+/* Ligne de l'écran d'effort : nom, quantité et charge en grand ; consignes,
+   précautions et démonstration repliées, ouvertes d'un appui sur la ligne.
+   solo = un seul exercice à l'écran (intervalle). */
+function renderEffortItem(ex, idx, solo) {
+  var open = STATE.timer && STATE.timer.openNotes === idx;
+  var fixedTime = ex.format === "interval";
+  var html = '<div class="effort-item' + (solo ? " effort-solo" : "") + '">' +
+    '<button class="effort-main" type="button" data-effort-idx="' + idx + '" aria-expanded="' + (open ? "true" : "false") + '">' +
+    '<span class="effort-text"><span class="effort-name">' + esc(ex.name) + '</span>' +
+    '<span class="effort-load">' + esc(equipmentLabelFromSig(ex.load_signature, STATE.profile && STATE.profile.equipmentType)) + '</span></span>';
+  // Intervalle : le temps de travail est déjà le grand décompte.
+  if (!fixedTime) {
+    var qty = ex.prescribed_quantity != null ? ex.prescribed_quantity : ex.prescribed_work_seconds;
+    var unit = ex.prescribed_quantity != null ? unitLabelFr(ex.prescribed_unit) : "s";
+    html += '<span class="effort-qty tabular">' + esc(String(qty)) + '<small>' + esc(unit) + '</small></span>';
+  }
+  html += solo ? '<span class="effort-load" style="font-size:14px;">Consignes <span class="effort-chev" aria-hidden="true">▾</span></span></button>'
+    : '<span class="effort-chev" aria-hidden="true">▾</span><span class="sr-only">Consignes</span></button>';
+  if (open) {
+    html += '<div class="effort-notes">' + esc(ex.coaching_notes || "Pas de consigne pour ce mouvement.");
+    if (ex.safety_flags && ex.safety_flags.length) {
+      html += '<div class="ex-flags">' + ex.safety_flags.map(function (f) { return '<span class="chip warn">' + esc(f.replace(/_/g, " ")) + '</span>'; }).join(" ") + '</div>';
+    }
+    html += '<button class="ex-demo-btn" type="button" data-exercise-id="' + esc(ex.exercise_id || "") + '" data-exercise-name="' + esc(ex.name || "") + '">Voir la démonstration</button></div>';
+  }
+  return html + '</div>';
+}
+function renderEffortList(s) {
+  return '<div class="effort-list">' + s.exercises.map(function (ex, i) { return positionTitle(s, i) + renderEffortItem(ex, i); }).join("") + '</div>';
+}
+
+/* Tout ce qui change la STRUCTURE de l'écran d'effort. Tant que cette clé
+   est identique, un tick ne met à jour que le décompte et l'anneau (voir
+   updateTimerTick) : les boutons ne sont plus recréés chaque seconde. */
+function timerStructureKey(t) {
+  return [t.mode, t.phase, t.round, t.exIdx, t.running, !!t.endConfirm, !!t.restartConfirm, t.openNotes].join("|");
+}
+function timerDisplay(t) {
+  if (t.mode === "amrap") return { time: t.totalSeconds - t.elapsed, percent: t.elapsed / t.totalSeconds };
+  if (t.mode === "complex") {
+    var total = t.totalSeconds - t.totalElapsed;
+    return t.phase === "rest"
+      ? { time: t.restSeconds - t.restElapsed, percent: t.restElapsed / t.restSeconds, total: total }
+      : { time: total, percent: t.totalElapsed / t.totalSeconds };
+  }
+  var len = t.phase === "work" ? 40 : 20, done = t.phase === "work" ? t.slotElapsed : t.slotElapsed - 40;
+  return { time: len - done, percent: done / len };
+}
+function updateTimerTick() {
+  if (STATE.tab !== "seance") return;
+  var t = STATE.timer, big = $("#mainView .timer-big"), fill = $("#mainView .ring-fill");
+  if (!big || !fill || STATE._timerKey !== timerStructureKey(t)) { renderTimerInPlace(); return; }
+  var d = timerDisplay(t);
+  big.textContent = fmtMMSS(d.time);
+  fill.style.strokeDashoffset = (2 * Math.PI * 90 * (1 - Math.max(0, Math.min(1, d.percent)))).toFixed(1);
+  var tot = $("#timerTotalLeft"); if (tot && d.total != null) tot.textContent = fmtMMSS(d.total);
+}
+function updateEffortMode() {
+  document.body.classList.toggle("effort", !!(STATE.tab === "seance" && STATE.timer && STATE.timer.active));
+}
+
 function renderTimerView() {
   var t = STATE.timer, s = STATE.currentSession;
-  var html = '<div class="card">';
+  STATE._timerKey = timerStructureKey(t);
+  var html = '<div class="card effort-wrap">';
   if (t.mode === "amrap") {
     /* Demande explicite ("plus besoin de valider chaque exercice mais
        uniquement les tours complets") : les 5 exercices du tour sont tous
@@ -4466,11 +4720,11 @@ function renderTimerView() {
     var remaining = t.totalSeconds - t.elapsed;
     html += '<div class="timer-wrap">' +
       '<div class="timer-phase work">AMRAP · tour ' + t.round + '</div>' +
-      renderTimerRing(t.elapsed / t.totalSeconds, "work", '<div class="timer-big tabular">' + fmtMMSS(remaining) + '</div>') +
+      renderTimerRing(t.elapsed / t.totalSeconds, "work", '<div class="timer-big tabular">' + fmtMMSS(remaining) + '</div>', true) +
       '<div class="timer-sub">temps restant sur 20:00</div>' +
       '</div>';
-    s.exercises.forEach(function (ex, i) { html += renderExerciseItem(ex, i + 1); });
-    html += '<button class="btn primary big" id="roundDoneBtn" type="button">✓ Tour ' + t.round + ' terminé — suivant</button>';
+    html += '<button class="btn primary big" id="roundDoneBtn" type="button" style="margin-top:12px;">✓ Tour ' + t.round + ' terminé</button>';
+    html += renderEffortList(s);
     html += '<div class="btn-row secondary-row"><button class="btn ghost small" id="prevRoundBtn" type="button">◂ Revenir au tour précédent</button></div>';
   } else if (t.mode === "complex") {
     // Plus d'objectif "X/6 tours" (demande explicite) : le minuteur compte
@@ -4483,7 +4737,7 @@ function renderTimerView() {
       html += '<div class="timer-wrap">' +
         '<div class="timer-phase rest">Complexe · récupération avant le tour ' + (t.round + 1) + '</div>' +
         renderTimerRing(t.restElapsed / t.restSeconds, "rest", '<div class="timer-big tabular">' + fmtMMSS(restRemain) + '</div>') +
-        '<div class="timer-sub">' + fmtMMSS(complexRemain) + ' restant sur 20:00 au total</div>' +
+        '<div class="timer-sub"><span id="timerTotalLeft">' + fmtMMSS(complexRemain) + '</span> restant sur 20:00 au total</div>' +
         '</div>';
       html += '<div class="btn-row"><button class="btn secondary" id="skipRestBtn" type="button">Passer la récupération ▸</button></div>';
       html += '<div class="btn-row secondary-row"><button class="btn ghost small" id="backToWorkBtn" type="button">◂ Revenir au tour</button></div>';
@@ -4494,16 +4748,16 @@ function renderTimerView() {
       // mouvement), une seule validation déclenche la récupération du tour.
       html += '<div class="timer-wrap">' +
         '<div class="timer-phase work">Complexe · tour ' + t.round + '</div>' +
-        renderTimerRing(t.totalElapsed / t.totalSeconds, "work", '<div class="timer-big tabular">' + fmtMMSS(complexRemain) + '</div>') +
-        '<div class="timer-sub">temps restant sur 20:00 (récupération comprise) — enchaîne les 5 mouvements sans reposer la kettlebell entre eux.</div>' +
+        renderTimerRing(t.totalElapsed / t.totalSeconds, "work", '<div class="timer-big tabular">' + fmtMMSS(complexRemain) + '</div>', true) +
+        '<div class="timer-sub">restant sur 20:00, récupération comprise</div>' +
         '</div>';
       // Bouton remonté en haut, juste sous l'anneau (demande explicite) :
       // avec les 5 mouvements du complexe affichés d'un bloc juste en
       // dessous, le bouton de validation se retrouvait en bas de la liste —
       // pas toujours visible sans défiler en plein effort, alors qu'il doit
       // pouvoir être tapé vite entre deux tours.
-      html += '<button class="btn primary big" id="roundDoneBtn" type="button">✓ Tour terminé — récupération</button>';
-      s.exercises.forEach(function (ex, i) { html += renderExerciseItem(ex, i + 1); });
+      html += '<button class="btn primary big" id="roundDoneBtn" type="button" style="margin-top:12px;">✓ Tour ' + t.round + ' terminé</button>';
+      html += renderEffortList(s);
     }
   } else {
     // Format "interval" (40/20) uniquement (voir timerStep). Décompte
@@ -4530,10 +4784,10 @@ function renderTimerView() {
       // explicite : "afficher aussi sur les 40/20 l'exercice suivant
       // pendant le repos pour pouvoir se préparer").
       var upcomingIdx = (t.exIdx + 1) % s.exercises.length;
-      html += '<div class="timer-sub" style="margin:-4px 0 10px;">Prochain exercice :</div>';
-      html += renderExerciseItem(s.exercises[upcomingIdx], upcomingIdx + 1, true);
+      html += '<div class="timer-sub" style="text-align:center;">Prochain exercice</div>';
+      html += renderEffortItem(s.exercises[upcomingIdx], upcomingIdx, true);
     } else {
-      html += renderExerciseItem(s.exercises[t.exIdx], t.exIdx + 1, true);
+      html += renderEffortItem(s.exercises[t.exIdx], t.exIdx, true);
     }
     /* Le décompte avance tout seul (peu d'interaction requise), mais on
        garde un moyen de revenir en arrière ou de sauter en avance si besoin
@@ -4546,7 +4800,7 @@ function renderTimerView() {
   // manip") — confirmation à deux temps avant d'agir, comme ailleurs dans
   // l'appli (suppression d'exercice/profil), plutôt qu'un clic unique
   // irréversible sur un bouton rouge juste à côté de Pause.
-  html += '<div class="btn-row" style="margin-top:10px;">';
+  html += '<div class="btn-row effort-controls" style="margin-top:10px;">';
   if (t.endConfirm) {
     html += '<button class="btn secondary" id="endSessionCancelBtn" type="button">Annuler</button>' +
       '<button class="btn danger" id="endSessionConfirmBtn" type="button">Confirmer l\'arrêt</button>';
@@ -4562,7 +4816,7 @@ function renderTimerView() {
       '<button class="btn danger" id="restartSessionConfirmBtn" type="button">Confirmer le redémarrage</button>';
   } else {
     html += '<button class="btn ghost" id="pauseBtn" type="button">' + (t.running ? "Pause" : "Reprendre") + '</button>' +
-      '<button class="btn ghost" id="restartSessionBtn" type="button">↺ Recommencer</button>' +
+      '<button class="btn ghost" id="restartSessionBtn" type="button">Recommencer</button>' +
       '<button class="btn danger" id="endSessionBtn" type="button">Terminer</button>';
   }
   html += '</div>';
@@ -4578,6 +4832,13 @@ function renderTimerInPlace() {
 }
 
 function attachTimerEvents() {
+  document.querySelectorAll(".effort-main").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var idx = parseInt(btn.dataset.effortIdx, 10);
+      STATE.timer.openNotes = STATE.timer.openNotes === idx ? null : idx;
+      renderTimerInPlace();
+    });
+  });
   var p = $("#pauseBtn"); if (p) p.addEventListener("click", function () {
     STATE.timer.running = !STATE.timer.running;
     if (STATE.timer.running) { tickTimer(); requestWakeLock(); } else { releaseWakeLock(); }
@@ -5807,8 +6068,8 @@ function renderRackEditor() {
    IndexedDB qui n'existe pas dans ce contexte). */
 function renderBackupCard() {
   if (!STATE.db || typeof STATE.db.exportAll !== "function" || typeof STATE.db.importAll !== "function") return "";
-  var html = '<div class="card"><h2>Sauvegarde / Restauration</h2>' +
-    '<div class="sub">Avant de mettre à jour ou de changer de téléphone, exporte un fichier de sauvegarde (profils, historique, calibrations) : tu pourras le restaurer ensuite dans la nouvelle installation.</div>' +
+  if (STATE.pendingRestore) STATE.profileOpen.backup = true;
+  var html = '<div class="sub">Avant de mettre à jour ou de changer de téléphone, exporte un fichier de sauvegarde (profils, historique, calibrations) : tu pourras le restaurer ensuite dans la nouvelle installation.</div>' +
     '<div class="btn-row">' +
     '<button class="btn secondary" id="exportBackupBtn" type="button"' + (STATE.backupBusy ? " disabled" : "") + '>💾 Exporter une sauvegarde</button>' +
     '<button class="btn secondary" id="restoreBackupBtn" type="button"' + (STATE.backupBusy ? " disabled" : "") + '>📂 Restaurer une sauvegarde</button>' +
@@ -5822,29 +6083,55 @@ function renderBackupCard() {
       '<button class="btn secondary" id="cancelRestoreBtn" type="button" style="flex:1;"' + (STATE.backupBusy ? " disabled" : "") + '>Annuler</button>' +
       '</div>';
   }
-  html += '</div>';
-  return html;
+  return renderSection("backup", "Sauvegarde et restauration", "Exporter ou récupérer tes données", html);
 }
 
-function renderProfil() {
+/* Formulaire de profil : mêmes champs pour l'assistant de création (4 étapes)
+   et pour les sections repliables d'un profil existant.
+   La saisie non enregistrée vit dans STATE.profileDraft, relue depuis l'écran
+   avant chaque re-rendu (captureProfileDraft). Sans cela, activer le mode
+   rack ou changer d'étape effacerait les autres champs. profileFormEpoch
+   change à chaque remise à zéro, pour ne jamais relire un formulaire
+   périmé (autre profil, sauvegarde restaurée...). */
+function resetProfileForm() {
+  STATE.profileDraft = null;
+  STATE.profileRackDraft = null;
+  STATE.profileRackEnabled = null;
+  STATE.profileWizardStep = 0;
+  STATE.profileFormEpoch++;
+}
+function readProfileFields() {
+  var out = {};
+  function val(id, key, conv) { var el = $(id); if (el) out[key] = conv ? conv(el.value) : el.value; }
+  function chk(id, key) { var el = $(id); if (el) out[key] = el.checked; }
+  val("#f_name", "name"); val("#f_sex", "sex"); val("#f_equip_type", "equipmentType");
+  val("#f_weight", "kettlebellWeightKg", function (v) { return parseFloat(v) || 16; });
+  val("#f_count", "kettlebellCount", function (v) { return parseInt(v, 10); });
+  chk("#f_pullup", "pullUpBarAvailable"); chk("#f_stepbox", "stableStepOrBox"); chk("#f_trx", "trxAvailable");
+  val("#f_strength_level", "strengthLevel"); val("#f_technical_level", "technicalLevel"); val("#f_training_goal", "trainingGoal");
+  return out;
+}
+function captureProfileDraft() {
+  var form = $("#profilForm");
+  if (!form || form.dataset.epoch !== String(STATE.profileFormEpoch)) return;
+  STATE.profileDraft = Object.assign({}, STATE.profileDraft, readProfileFields());
+}
+function profileFormValues() {
   var creatingNew = STATE.profileFormMode === "new" || !STATE.profile;
-  var p = creatingNew ? defaultProfile() : STATE.profile;
-  ensureRackDraftInitialized(p);
-  var html = renderProfileSwitcher();
-  // Carte sauvegarde/restauration placée AVANT le formulaire de profil et
-  // affichée même sans profil créé (demande explicite : pouvoir restaurer
-  // une sauvegarde juste après avoir réinstallé l'app, avant même de
-  // recréer un profil -- voir renderBackupCard).
-  html += renderBackupCard();
-  html += '<div class="card">' +
-    '<h2>' + (creatingNew ? "Nouveau profil" : "Profil de " + esc(p.name || "")) + '</h2>' +
-    '<div class="sub">Ces réglages déterminent les exercices disponibles et les charges utilisées. Le choix d\'anneaux arrivera dans une future mise à jour.</div>' +
+  return Object.assign({}, creatingNew ? defaultProfile({ name: "" }) : STATE.profile, STATE.profileDraft);
+}
+
+function renderProfileFieldsYou(p) {
+  return "" +
     '<label class="field"><span class="label-text">Prénom (pour distinguer les profils)</span>' +
     '<input type="text" id="f_name" maxlength="40" value="' + esc(p.name || "") + '" placeholder="ex. Nils"></label>' +
     '<label class="field"><span class="label-text">Sexe (affine la référence charge/niveau)</span>' +
     '<select id="f_sex">' + [["non_precise", "Non précisé"], ["homme", "Homme"], ["femme", "Femme"]].map(function (o) {
       return '<option value="' + o[0] + '"' + (p.sex === o[0] ? " selected" : "") + '>' + o[1] + '</option>';
-    }).join("") + '</select></label>' +
+    }).join("") + '</select></label>';
+}
+function renderProfileFieldsWeights(p) {
+  return "" +
     '<label class="field"><span class="label-text">Implément utilisé</span>' +
     '<select id="f_equip_type">' + [["kettlebell", "Kettlebell"], ["dumbbell", "Haltère"]].map(function (o) {
       return '<option value="' + o[0] + '"' + ((p.equipmentType || "kettlebell") === o[0] ? " selected" : "") + '>' + o[1] + '</option>';
@@ -5861,7 +6148,10 @@ function renderProfil() {
     '<div class="toggle-row"><span>Mode rack (plusieurs poids différents)</span><label class="switch"><input type="checkbox" id="f_rack_enabled"' + (STATE.profileRackEnabled ? " checked" : "") + '><span class="track"></span></label></div>' +
     (STATE.profileRackEnabled
       ? renderRackEditor()
-      : '<div class="sub" style="margin-top:-6px;">Active ce mode si tu possèdes plusieurs poids différents (ex. 2x8kg et 2x16kg) : chaque exercice choisira automatiquement, parmi les poids déclarés, le plus adapté.</div>') +
+      : '<div class="sub" style="margin-top:-6px;">Active ce mode si tu possèdes plusieurs poids différents (ex. 2x8kg et 2x16kg) : chaque exercice choisira automatiquement, parmi les poids déclarés, le plus adapté.</div>');
+}
+function renderProfileFieldsGear(p) {
+  return "" +
     '<div class="toggle-row"><span>Barre de traction disponible</span><label class="switch"><input type="checkbox" id="f_pullup"' + (p.pullUpBarAvailable ? " checked" : "") + '><span class="track"></span></label></div>' +
     /* Nouvelle question (demande explicite : "ajoute le matériel dans le
        profil") : stableStepOrBox existait déjà comme champ profil mais
@@ -5874,8 +6164,11 @@ function renderProfil() {
        ses propres exercices de tirage/poussé/jambes/tronc (voir catalogue),
        utile en particulier sans kettlebell ni barre de traction. */
     '<div class="toggle-row"><span>Sangle TRX disponible</span><label class="switch"><input type="checkbox" id="f_trx"' + (p.trxAvailable ? " checked" : "") + '><span class="track"></span></label></div>' +
-    '<div id="noPullOptionsWarning"></div>' +
-    '<label class="field" style="margin-top:14px;"><span class="label-text">Niveau de force (charge et volume d\'entraînement)</span>' +
+    '<div id="noPullOptionsWarning"></div>';
+}
+function renderProfileFieldsLevel(p) {
+  return "" +
+    '<label class="field"><span class="label-text">Niveau de force (charge et volume d\'entraînement)</span>' +
     '<select id="f_strength_level">' + ["beginner", "intermediate", "advanced"].map(function (lv) {
       return '<option value="' + lv + '"' + (p.strengthLevel === lv ? " selected" : "") + '>' + LEVEL_LABELS[lv] + '</option>';
     }).join("") + '</select></label>' +
@@ -5890,23 +6183,90 @@ function renderProfil() {
     '<select id="f_training_goal">' + TRAINING_GOALS.map(function (g) {
       return '<option value="' + g[0] + '"' + ((p.trainingGoal || "general_full_body_conditioning") === g[0] ? " selected" : "") + '>' + esc(g[1]) + '</option>';
     }).join("") + '</select></label>' +
-    '<div class="sub" style="margin-top:-6px;">Exemple : fort mais technique limitée -> accès aux charges adaptées à ta force sur des mouvements simples, le temps de progresser techniquement. Technique avancée mais force en reprise -> mouvements plus complexes débloqués, avec un volume/une charge réduits.</div>' +
-    '<button class="btn primary" id="saveProfilBtn" type="button">' + (creatingNew ? "Créer ce profil" : "Mettre à jour") + '</button>' +
-    '</div>';
-  if (!creatingNew && STATE.profile) {
-    html += renderProfileDeleteCard(STATE.profile);
-    html += '<div class="card">' +
-      '<h2>Son / minuteur</h2>' +
-      '<div class="toggle-row"><span>Bips sonores pendant le minuteur</span><label class="switch"><input type="checkbox" id="f_sound"' + (STATE.soundOn ? " checked" : "") + '><span class="track"></span></label></div>' +
-      '</div>';
+    '<div class="sub" style="margin-top:-6px;">Exemple : fort mais technique limitée -> accès aux charges adaptées à ta force sur des mouvements simples, le temps de progresser techniquement. Technique avancée mais force en reprise -> mouvements plus complexes débloqués, avec un volume/une charge réduits.</div>';
+}
+
+function optionLabel(pairs, value) {
+  for (var i = 0; i < pairs.length; i++) if (pairs[i][0] === value) return pairs[i][1];
+  return "";
+}
+function weightsSummary(p) {
+  var parts = [];
+  if (p.kettlebellCount > 0) parts.push(p.kettlebellCount + " × " + p.kettlebellWeightKg + " kg");
+  if (STATE.profileRackEnabled) (STATE.profileRackDraft || []).forEach(function (r) { if (r.weightKg > 0) parts.push(r.count + " × " + r.weightKg + " kg"); });
+  return parts.length ? parts.join(", ") : "Aucun poids";
+}
+function gearSummary(p) {
+  var parts = [];
+  if (p.pullUpBarAvailable) parts.push("barre de traction");
+  if (p.stableStepOrBox) parts.push("support stable");
+  if (p.trxAvailable) parts.push("TRX");
+  return parts.length ? parts.join(", ") : "Aucun";
+}
+function renderSection(key, title, value, body) {
+  return '<details class="card section" data-section="' + key + '"' + (STATE.profileOpen[key] ? " open" : "") + '>' +
+    '<summary><span class="sec-text"><span class="sec-title">' + esc(title) + '</span>' +
+    (value ? '<span class="sec-value">' + esc(value) + '</span>' : "") + '</span></summary>' +
+    '<div class="sec-body">' + body + '</div></details>';
+}
+
+var WIZARD_STEPS = [
+  { title: "Qui es-tu ?", sub: "Le sexe affine les charges de référence.", fields: renderProfileFieldsYou },
+  { title: "Quels poids as-tu ?", sub: "Les charges de tes séances en dépendent.", fields: renderProfileFieldsWeights },
+  { title: "Quel autre matériel ?", sub: "Chaque équipement débloque des exercices.", fields: renderProfileFieldsGear },
+  { title: "Quel est ton niveau ?", sub: "Dans le doute, choisis le niveau inférieur : tes retours feront progresser les séances.", fields: renderProfileFieldsLevel }
+];
+function renderProfileWizard(p) {
+  var i = STATE.profileWizardStep, step = WIZARD_STEPS[i], last = i === WIZARD_STEPS.length - 1;
+  return '<div class="card" id="profilForm" data-epoch="' + STATE.profileFormEpoch + '">' +
+    '<div class="sec-value muted" style="font-size:13px;">Nouveau profil, étape ' + (i + 1) + ' sur ' + WIZARD_STEPS.length + '</div>' +
+    '<div class="wizard-progress" aria-hidden="true">' + WIZARD_STEPS.map(function (_, k) { return '<span' + (k <= i ? ' class="done"' : "") + '></span>'; }).join("") + '</div>' +
+    '<h2>' + step.title + '</h2><div class="sub">' + step.sub + '</div>' +
+    step.fields(p) +
+    '<div class="btn-row" style="margin-top:14px;">' +
+    (i > 0 ? '<button class="btn secondary" id="wizardBackBtn" type="button">Retour</button>' : "") +
+    (last ? '<button class="btn primary" id="saveProfilBtn" type="button">Créer mon profil</button>'
+          : '<button class="btn primary" id="wizardNextBtn" type="button">Continuer</button>') +
+    '</div></div>';
+}
+
+function renderSoundFields() {
+  return '<div class="toggle-row"><span>Bips sonores</span><label class="switch"><input type="checkbox" id="f_sound"' + (STATE.soundOn ? " checked" : "") + '><span class="track"></span></label></div>' +
+    '<label class="volume-row"><span>Volume</span><input type="range" id="f_volume" min="0" max="100" step="1" value="' + STATE.soundVolume + '"><span class="tabular" id="f_volume_value">' + STATE.soundVolume + ' %</span></label>' +
+    '<div class="toggle-row"><span>Flash de l\'écran avec les bips</span><label class="switch"><input type="checkbox" id="f_flash"' + (STATE.flashOn ? " checked" : "") + '><span class="track"></span></label></div>' +
+    '<div class="sub">Vert pour l\'effort, orange pour la récupération, blanc pour le décompte. Fonctionne même avec les bips coupés.</div>' +
+    '<button class="btn secondary" id="testSignalBtn" type="button">Tester</button>';
+}
+function soundSummary() {
+  return (STATE.soundOn ? "Bips à " + STATE.soundVolume + " %" : "Bips coupés") + (STATE.flashOn ? ", flash activé" : ", flash désactivé");
+}
+
+function renderProfil() {
+  var creatingNew = STATE.profileFormMode === "new" || !STATE.profile;
+  var p = profileFormValues();
+  ensureRackDraftInitialized(p);
+  var html = renderProfileSwitcher();
+  if (creatingNew) {
+    html += renderProfileWizard(p);
+  } else {
+    html += '<div id="profilForm" data-epoch="' + STATE.profileFormEpoch + '">' +
+      renderSection("you", "Toi", [p.name || "Profil", optionLabel([["non_precise", "sexe non précisé"], ["homme", "homme"], ["femme", "femme"]], p.sex)].join(", "), renderProfileFieldsYou(p)) +
+      renderSection("weights", "Poids", weightsSummary(p), renderProfileFieldsWeights(p)) +
+      renderSection("gear", "Autre matériel", gearSummary(p), renderProfileFieldsGear(p)) +
+      renderSection("level", "Niveau et objectif", "Force : " + LEVEL_LABELS[p.strengthLevel] + ", technique : " + LEVEL_LABELS[p.technicalLevel] + ", objectif : " + optionLabel(TRAINING_GOALS, p.trainingGoal || TRAINING_GOALS[0][0]), renderProfileFieldsLevel(p)) +
+      '</div>' +
+      '<button class="btn primary" id="saveProfilBtn" type="button" style="margin-bottom:22px;">Enregistrer les modifications</button>';
+    html += renderSection("sound", "Son et flash", soundSummary(), renderSoundFields());
   }
+  // Sauvegarde/restauration accessible même sans profil (restaurer juste
+  // après une réinstallation), et ouverte d'office pendant une restauration.
+  html += renderBackupCard();
+  if (!creatingNew && STATE.profile) html += renderProfileDeleteCard(STATE.profile);
   // Attribution obligatoire (licence RepDB Free-Tier v1.0, voir
-  // LICENSE-DATA.md) : "Exercise data by RepDB (repdb.co)" doit être
-  // visible dans l'écran crédits/à propos de l'app, condition de l'usage
-  // gratuit des images de démonstration ("Voir la démonstration").
-  html += '<div class="card"><h2>Crédits</h2>' +
-    '<div class="sub">Démonstrations d\'exercices : Exercise data by RepDB (repdb.co), utilisées sous licence RepDB Free-Tier v1.0.</div>' +
-    '</div>';
+  // LICENSE-DATA.md) : "Exercise data by RepDB (repdb.co)" doit rester
+  // consultable dans l'app.
+  html += renderSection("credits", "Crédits", "Exercise data by RepDB (repdb.co)",
+    '<div class="sub">Démonstrations d\'exercices : Exercise data by RepDB (repdb.co), utilisées sous licence RepDB Free-Tier v1.0.</div>');
   return html;
 }
 
@@ -5962,6 +6322,8 @@ async function handleConfirmRestore() {
   try {
     await STATE.db.importAll(STATE.pendingRestore.rows);
     STATE.pendingRestore = null;
+    resetProfileForm();
+    STATE.profileFormMode = null;
     // Ré-initialise tout l'état en mémoire à partir des données restaurées
     // (profils/profil actif/historique en cache) plutôt que de ne rafraîchir
     // qu'un fragment -- une restauration remplace tout, l'état affiché doit
@@ -5990,8 +6352,8 @@ async function handleConfirmRestore() {
 
 function renderProfileDeleteCard(p) {
   var confirming = STATE.profileDeleteConfirmId === p.id;
-  var html = '<div class="card">' + '<h2>Supprimer ce profil</h2>' +
-    '<div class="sub">Supprime le profil « ' + esc(p.name || "") + ' » ET tout son historique de séances/calibrations associé. Les autres profils ne sont pas affectés. Action définitive.</div>';
+  if (confirming) STATE.profileOpen.del = true;
+  var html = '<div class="sub">Supprime le profil « ' + esc(p.name || "") + ' » ET tout son historique de séances/calibrations associé. Les autres profils ne sont pas affectés. Action définitive.</div>';
   if (confirming) {
     html += '<div class="banner danger">Confirmer la suppression DÉFINITIVE du profil « ' + esc(p.name || "") + ' » et de tout son historique ?</div>' +
       '<div style="display:flex; gap:10px; margin-top:10px;">' +
@@ -6001,17 +6363,16 @@ function renderProfileDeleteCard(p) {
   } else {
     html += '<button class="btn secondary" id="deleteProfileBtn" type="button">Supprimer ce profil et son historique</button>';
   }
-  html += '</div>';
-  return html;
+  return renderSection("del", "Supprimer ce profil", "", html);
 }
 
 function updateNoPullOptionsWarning() {
   var warnEl = $("#noPullOptionsWarning");
   if (!warnEl) return;
-  var count = parseInt($("#f_count").value, 10);
-  var pullup = $("#f_pullup").checked;
-  var trx = $("#f_trx") ? $("#f_trx").checked : false;
-  var equipLabel = equipmentWord(1, $("#f_equip_type") ? $("#f_equip_type").value : "kettlebell");
+  var v = Object.assign(profileFormValues(), readProfileFields());
+  var count = v.kettlebellCount, pullup = v.pullUpBarAvailable, trx = v.trxAvailable;
+  if (STATE.profileRackEnabled && (STATE.profileRackDraft || []).some(function (r) { return r.weightKg > 0; })) count = Math.max(count, 1);
+  var equipLabel = equipmentWord(1, v.equipmentType || "kettlebell");
   warnEl.innerHTML = (count < 1 && !pullup && !trx)
     ? '<div class="banner danger">Sans ' + equipLabel + ', sans barre de traction et sans sangle TRX, aucun exercice de tirage haut du corps n\'est disponible dans le catalogue actuel : tu ne pourras pas générer de séance avec ce réglage.</div>'
     : "";
@@ -6068,6 +6429,33 @@ function attachProfilEvents() {
   });
 
   var sound = $("#f_sound"); if (sound) sound.addEventListener("change", function () { STATE.soundOn = sound.checked; try { localStorage.setItem("fonte_sound", STATE.soundOn ? "1" : "0"); } catch (e) {} });
+  document.querySelectorAll("details.section").forEach(function (d) {
+    d.addEventListener("toggle", function () { STATE.profileOpen[d.dataset.section] = d.open; });
+  });
+  var volEl = $("#f_volume"); if (volEl) volEl.addEventListener("input", function () {
+    STATE.soundVolume = parseInt(volEl.value, 10);
+    $("#f_volume_value").textContent = STATE.soundVolume + " %";
+    try { localStorage.setItem("fonte_volume", String(STATE.soundVolume)); } catch (e) {}
+  });
+  var flashEl = $("#f_flash"); if (flashEl) flashEl.addEventListener("change", function () {
+    STATE.flashOn = flashEl.checked;
+    try { localStorage.setItem("fonte_flash", STATE.flashOn ? "1" : "0"); } catch (e) {}
+  });
+  ["#f_sound", "#f_volume", "#f_flash"].forEach(function (id) {
+    var el = $(id); if (el) el.addEventListener("change", function () {
+      var v = $('[data-section="sound"] .sec-value'); if (v) v.textContent = soundSummary();
+    });
+  });
+  var testBtn = $("#testSignalBtn"); if (testBtn) testBtn.addEventListener("click", function () { beep(1046, 180); });
+  function goToWizardStep(delta) {
+    syncRackDraftFromDom();
+    captureProfileDraft();
+    STATE.profileWizardStep = Math.max(0, Math.min(WIZARD_STEPS.length - 1, STATE.profileWizardStep + delta));
+    render();
+    window.scrollTo(0, 0);
+  }
+  var wNext = $("#wizardNextBtn"); if (wNext) wNext.addEventListener("click", function () { goToWizardStep(1); });
+  var wBack = $("#wizardBackBtn"); if (wBack) wBack.addEventListener("click", function () { goToWizardStep(-1); });
   var countEl = $("#f_count"); if (countEl) countEl.addEventListener("change", updateNoPullOptionsWarning);
   var pullEl = $("#f_pullup"); if (pullEl) pullEl.addEventListener("change", updateNoPullOptionsWarning);
   var trxEl = $("#f_trx"); if (trxEl) trxEl.addEventListener("change", updateNoPullOptionsWarning);
@@ -6104,16 +6492,14 @@ function attachProfilEvents() {
   if (switchRow) switchRow.querySelectorAll(".choice-pill").forEach(function (pill) {
     pill.addEventListener("click", async function () {
       STATE.profileFormMode = null;
-      STATE.profileRackDraft = null;
-      STATE.profileRackEnabled = null;
+      resetProfileForm();
       await switchActiveProfile(pill.dataset.profileId);
     });
   });
   var newPill = $("#newProfilePill");
   if (newPill) newPill.addEventListener("click", function () {
     STATE.profileFormMode = "new";
-    STATE.profileRackDraft = null;
-    STATE.profileRackEnabled = null;
+    resetProfileForm();
     render();
   });
 
@@ -6141,25 +6527,16 @@ function attachProfilEvents() {
     // renseigné, quantité 1 ou 2) -- une ligne laissée vide ou invalide
     // est simplement ignorée plutôt que de bloquer l'enregistrement.
     syncRackDraftFromDom();
-    var rackEnabled = $("#f_rack_enabled") ? $("#f_rack_enabled").checked : false;
+    captureProfileDraft();
+    var values = profileFormValues();
+    var rackEnabled = !!STATE.profileRackEnabled;
     var rackRows = (STATE.profileRackDraft || [])
       .filter(function (r) { return r.weightKg > 0 && (r.count === 1 || r.count === 2); })
       .map(function (r) { return { weightKg: r.weightKg, count: r.count, equipmentType: r.equipmentType === "dumbbell" ? "dumbbell" : "kettlebell" }; });
-    var formData = {
-      name: $("#f_name").value,
-      sex: $("#f_sex").value,
-      equipmentType: $("#f_equip_type") ? $("#f_equip_type").value : "kettlebell",
-      kettlebellWeightKg: parseFloat($("#f_weight").value) || 16,
-      kettlebellCount: parseInt($("#f_count").value, 10),
+    var formData = Object.assign({}, values, {
       kettlebellRackEnabled: rackEnabled && rackRows.length > 0,
-      kettlebellRack: rackRows,
-      pullUpBarAvailable: $("#f_pullup").checked,
-      stableStepOrBox: $("#f_stepbox").checked,
-      trxAvailable: $("#f_trx").checked,
-      strengthLevel: $("#f_strength_level").value,
-      technicalLevel: $("#f_technical_level").value,
-      trainingGoal: $("#f_training_goal") ? $("#f_training_goal").value : ((STATE.profile && STATE.profile.trainingGoal) || "general_full_body_conditioning")
-    };
+      kettlebellRack: rackRows
+    });
     try { await handleSaveProfile(formData); } catch (e) { console.error(e); showToast("Erreur pendant l'enregistrement du profil."); }
     save.disabled = false;
   });
@@ -6168,6 +6545,8 @@ function attachProfilEvents() {
 /* --- override render pour brancher feedback events après coup --- */
 var _origRender = render;
 render = function () {
+  if (STATE.tab === "profil") captureProfileDraft();
+  updateEffortMode();
   _origRender();
   if (STATE.tab === "seance" && STATE.currentSession && STATE.currentSession.status === "feedback" && !(STATE.timer && STATE.timer.active)) {
     attachFeedbackEvents(STATE.currentSession);
@@ -6184,6 +6563,9 @@ function applyStoredTheme() {
     if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
     var snd = localStorage.getItem("fonte_sound");
     if (snd != null) STATE.soundOn = snd === "1";
+    var vol = parseInt(localStorage.getItem("fonte_volume"), 10);
+    if (vol >= 0 && vol <= 100) STATE.soundVolume = vol;
+    STATE.flashOn = localStorage.getItem("fonte_flash") === "1";
   } catch (e) {}
 }
 function toggleTheme() {
