@@ -263,6 +263,30 @@
   .volume-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
   .volume-row input { flex: 1; min-width: 0; accent-color: var(--accent); height: 32px; }
 
+  .ex-flags .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .fb-links { flex-wrap: wrap; justify-content: center; }
+  .fb-result { padding: 12px 0; border-top: 1px solid var(--border); font-weight: 600; }
+  .fb-result small { display: block; font-size: 14px; font-weight: 500; color: var(--fg-muted); margin-top: 2px; }
+  .fb-result.good small { color: var(--good); }
+  .fb-result.danger small { color: var(--danger); }
+  button.choice-pill { font-family: inherit; cursor: pointer; }
+  .fb-global { display: flex; gap: 8px; margin: 12px 0 20px; }
+  .fb-global .choice-pill { flex: 1; min-height: 52px; padding: 8px 4px; font-size: 15px; text-align: center; justify-content: center; }
+  .fb-title { font-size: 17px; margin: 0 0 4px; }
+  .fb-item { border-top: 1px solid var(--border); }
+  .fb-item summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px; padding: 6px 0; cursor: pointer; list-style: none; font-weight: 600; }
+  .fb-item summary::-webkit-details-marker { display: none; }
+  .fb-item summary::after { content: "▾"; color: var(--fg-muted); }
+  .fb-item[open] summary::after { transform: rotate(180deg); }
+  .fb-item[open] { padding-bottom: 12px; }
+  .fb-sum { display: block; font-size: 13px; font-weight: 500; color: var(--accent); margin-top: 2px; }
+  .fb-sum[hidden] { display: none; }
+  .pause-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+  .pause-row:first-of-type { border-top: none; }
+  .pause-row .pr-text { flex: 1; min-width: 0; font-weight: 600; }
+  .pause-row .pr-text small { display: block; font-weight: 500; color: var(--fg-muted); font-size: 13px; }
+  .pause-row .btn { width: auto; flex-shrink: 0; }
+
   .feedback-block { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px; margin-bottom: 12px; }
   .feedback-block h3 { font-size: 15px; margin-bottom: 10px; }
   .feedback-group { margin-bottom: 10px; }
@@ -1378,6 +1402,11 @@ var COMPLEXITY_PENALTY_WEIGHTS = {
   intermediate: { technical: 0.18, stability: 0.15, grip: 0.10 },
   advanced: { technical: 0.04, stability: 0.03, grip: 0.02 }
 };
+var ONE_ARM_UPPER_BONUS = 0.6;
+function isOneArmUpper(ex) {
+  return (ex.group === "upper_push" || ex.group === "upper_pull") && ex.laterality === "unilateral_each_side" &&
+    /pull|push/.test(ex.movement_pattern || "");
+}
 /* Multiplicateur appliqué à la référence de charge ET aux plafonds de
    sécurité (LOAD_SAFETY_CEILING_KG) selon le sexe déclaré dans le profil
    (demande explicite initiale : "le sexe... influe donc sur les niveaux de
@@ -1711,10 +1740,140 @@ function commonComplexLoadProfile(chosen, p, level) {
     chosen.forEach(function (ex) {
       if (!usesKettlebellLoad(ex, trial, level)) return;
       gap += Math.abs(computeEffectiveDifficulty(ex, loadSignature(ex, trial, level), level, p, {}).rpe - mid);
+      // Poids appris des retours précédents pour ce mouvement.
+      var learned = loadTargetFor(ex, p);
+      if (learned) gap += Math.abs(r.weightKg - learned.kg) / learned.kg;
     });
     if (gap < bestGap) { bestGap = gap; best = trial; }
   });
   return best;
+}
+
+/* --- Exercices repères -------------------------------------------------
+   Demande : pouvoir réellement progresser. Avec ~70 exercices différents en
+   24 séances, aucun ne revenait assez pour avancer. Chaque cycle de 4
+   semaines fixe donc 3 repères (tirage, poussée, jambes) ; chaque séance en
+   contient 2, en alternance, et les 3 autres places restent variées.
+   profile.anchors = { started_at, ids: {groupe: id}, previous: [ids] }. */
+var ANCHOR_GROUPS = ["upper_pull", "upper_push", "lower_body"];
+var ANCHOR_GROUP_LABELS = { upper_pull: "Tirage", upper_push: "Poussée", lower_body: "Jambes" };
+var ANCHOR_CYCLE_DAYS = 28;
+
+function isPainBlockedCal(cal) {
+  return !!cal && (cal.eligibility_status === "blocked_pending_review" || cal.eligibility_status === "locked_reassessment");
+}
+/* Exercices en pause après une douleur (ou une technique à revoir). Le
+   blocage porte sur l'EXERCICE entier : lié à la seule charge du jour, il
+   laissait le même mouvement revenir avec un autre poids du rack. */
+function painBlockedIds(calMap) {
+  var out = {};
+  Object.keys(calMap || {}).forEach(function (k) {
+    if (isPainBlockedCal(calMap[k]) && calMap[k].exercise_id) out[calMap[k].exercise_id] = calMap[k];
+  });
+  return out;
+}
+function isMastered(exerciseId, calMap) {
+  return Object.keys(calMap || {}).some(function (k) { return calMap[k].exercise_id === exerciseId && calMap[k].mastered; });
+}
+
+function anchorCandidates(group, p, catalog, calMap) {
+  var tech = p.technicalLevel || "beginner", str = p.strengthLevel || "beginner";
+  var byId = buildCatalogIndex(catalog), blocked = painBlockedIds(calMap);
+  var pools = requirementsEligiblePool(p, catalog);
+  var list = pools.amrap[group].filter(function (ex) {
+    // Doit pouvoir revenir dans n'importe quel format de séance.
+    return FORMATS.every(function (f) { return pools[f][group].indexOf(ex) !== -1; });
+  });
+  return list.filter(function (ex) {
+    var fam = movementFamilyForExercise(ex), d = difficultyOf(ex);
+    if (!fam || /isolation/.test(fam) || /^ankle/.test(ex.movement_pattern || "")) return false;
+    if (ex.family_role === "accessory_only" || blocked[ex.id]) return false;
+    if (!isCountUnit(ex.prescription_by_level[str].unit)) return false; // progression en répétitions
+    if (tech === "beginner" && (d.technical > 2 || d.stability > 3)) return false;
+    return tech === "beginner" || !isSuperseded(ex, byId, LEVELS[tech], p);
+  });
+}
+function pickAnchor(group, p, catalog, calMap, avoidIds, minIntensity) {
+  var str = p.strengthLevel || "beginner";
+  var target = str === "beginner" ? 2.0 : (str === "intermediate" ? 3.0 : 3.8);
+  var all = anchorCandidates(group, p, catalog, calMap);
+  var fresh = all.filter(function (ex) { return avoidIds.indexOf(ex.id) === -1 && !isMastered(ex.id, calMap); });
+  var harder = minIntensity == null ? [] : fresh.filter(function (ex) { return catalogIntensity(ex) >= minIntensity; });
+  var pool = harder.length ? harder : (fresh.length ? fresh : all);
+  if (!pool.length) return null;
+  return pool.map(function (ex) {
+    var loaded = loadSignature(ex, p, str).load_type === "kettlebell";
+    var score = Math.abs(catalogIntensity(ex) - target) * 1.5 - (loaded ? 0.6 : 0) + Math.random() * 0.8;
+    return { ex: ex, score: score };
+  }).sort(function (a, b) { return a.score - b.score; })[0].ex.id;
+}
+function catalogIntensity(ex) {
+  var d = difficultyOf(ex);
+  return DIFF_KEYS.reduce(function (s, k) { return s + (d[k] != null ? d[k] : 2); }, 0) / DIFF_KEYS.length;
+}
+
+/* Renvoie les repères à jour. Un cycle terminé renouvelle les trois ; sinon
+   seul un repère devenu impossible (matériel, douleur, exercice masqué) ou
+   maîtrisé (haut de plage atteint sans poids plus lourd) est remplacé. */
+function ensureAnchors(p, catalog, calMap, now) {
+  var cur = p.anchors, t = (now || new Date()).getTime();
+  var age = cur && cur.started_at ? (t - new Date(cur.started_at).getTime()) / 86400000 : Infinity;
+  var renew = !(age >= 0 && age < ANCHOR_CYCLE_DAYS);
+  var old = (cur && cur.ids) || {}, byId = buildCatalogIndex(catalog);
+  var avoid = renew ? ANCHOR_GROUPS.map(function (g) { return old[g]; }).filter(Boolean) : ((cur && cur.previous) || []);
+  var ids = {}, changed = renew;
+  ANCHOR_GROUPS.forEach(function (g) {
+    var id = old[g], mastered = id && isMastered(id, calMap);
+    var valid = id && !mastered && anchorCandidates(g, p, catalog, calMap).some(function (ex) { return ex.id === id; });
+    if (!renew && valid) { ids[g] = id; return; }
+    var next = pickAnchor(g, p, catalog, calMap, avoid.concat(id || []), mastered && byId[id] ? catalogIntensity(byId[id]) : null);
+    if (next) ids[g] = next;
+    if (next !== id) changed = true;
+  });
+  return { changed: changed, anchors: { started_at: renew ? new Date(t).toISOString() : cur.started_at, ids: ids, previous: avoid } };
+}
+
+/* 2 repères par séance : on laisse de côté celui qui est revenu le plus
+   souvent dans les 3 dernières séances terminées. */
+function anchorsForSession(p, completedHistory) {
+  var ids = p.anchors && p.anchors.ids;
+  if (!ids) return {};
+  var groups = ANCHOR_GROUPS.filter(function (g) { return ids[g]; });
+  if (groups.length > 2) {
+    var last = (completedHistory || []).slice(0, 3);
+    var skip = groups.map(function (g) {
+      var n = Math.random() * 0.5;
+      last.forEach(function (s, i) {
+        if ((s.exercises || []).some(function (e) { return e.exercise_id === ids[g]; })) n += 1 + (i === 0 ? 0.6 : 0);
+      });
+      return { g: g, n: n };
+    }).sort(function (a, b) { return b.n - a.n; })[0].g;
+    groups = groups.filter(function (g) { return g !== skip; });
+  }
+  var out = {};
+  groups.forEach(function (g) { out[g] = ids[g]; });
+  return out;
+}
+
+/* "Travaille toutes les qualités" : si aucun des 5 mouvements ne sollicite
+   vraiment le souffle, une place libre (jamais un repère) passe à un
+   mouvement plus cardio du même groupe, quand le profil en a un. */
+var CARDIO_QUALITY_MIN = 3;
+function ensureCardioQuality(chosen, scoredByGroup, anchorsToday) {
+  if (chosen.some(function (ex) { return difficultyOf(ex).cardio >= CARDIO_QUALITY_MIN; })) return chosen;
+  var options = [];
+  GROUP_ORDER.forEach(function (g, i) {
+    if (anchorsToday[g] === chosen[i].id) return;
+    scoredByGroup[g].forEach(function (s) {
+      if (difficultyOf(s.ex).cardio >= CARDIO_QUALITY_MIN) options.push({ index: i, ex: s.ex, score: s.score });
+    });
+  });
+  if (!options.length) return chosen;
+  options.sort(function (a, b) { return a.score - b.score; });
+  var pick = weightedShortlistPick(options.slice(0, 4));
+  var out = chosen.slice();
+  out[pick.index] = pick.ex;
+  return out;
 }
 
 function computeHistoryPenalty(ex, completedHistory, now) {
@@ -1803,12 +1962,9 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     (s.exercises || []).forEach(function (it) { if (it && it.exercise_id) recentExerciseIds.add(it.exercise_id); });
   });
 
-  function isBlocked(ex) {
-    var sig = loadSignature(ex, p, effectiveStrengthLevel);
-    var key = calKey(ex.id, ex.variant_id || "standard", sig);
-    var cal = calMap[key];
-    return cal && (cal.eligibility_status === "blocked_pending_review" || cal.eligibility_status === "locked_reassessment");
-  }
+  var painBlocked = painBlockedIds(calMap);
+  function isBlocked(ex) { return !!painBlocked[ex.id]; }
+  var anchorsToday = anchorsForSession(p, completedHistory);
 
   var catalogById = buildCatalogIndex(catalog);
   // Partie 12 (demande explicite, similarité au-delà de l'id exact) :
@@ -1840,6 +1996,9 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
          ce filtre plutôt que de bloquer la génération. */
       var afterHistoryExclusion = supersededPool.filter(function (ex) { return !recentExerciseIds.has(ex.id); });
       filtered[g] = afterHistoryExclusion.length ? afterHistoryExclusion : supersededPool;
+      // Repère du jour : seule exception à l'anti-redondance, il doit revenir.
+      var anchorEx = anchorsToday[g] && base.filter(function (ex) { return ex.id === anchorsToday[g]; })[0];
+      if (anchorEx) filtered[g] = [anchorEx];
       if (filtered[g].length === 0) ok = false;
     });
     if (ok) availableFormats.push({ fmt: fmt, pools: filtered });
@@ -1849,7 +2008,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     if (!hasAnyKettlebellEquipment(p) && !p.pullUpBarAvailable && !p.trxAvailable) {
       throw new EngineError("Sans kettlebell, sans barre de traction et sans sangle TRX, le catalogue actuel n'a aucun exercice de tirage haut du corps disponible : impossible de générer une séance. Indique au moins un de ces trois équipements dans ton profil.");
     }
-    throw new EngineError("Aucune combinaison de 5 exercices n'est disponible avec ce profil et les blocages de sécurité en cours (douleur signalée sur un exercice) : une réévaluation manuelle hors application est nécessaire avant de pouvoir régénérer une séance avec ce profil.");
+    throw new EngineError("Aucune combinaison de 5 exercices n'est disponible avec ce profil et les blocages de sécurité en cours (douleur signalée sur un exercice). Consulte la liste dans Profil, section « Exercices en pause ».");
   }
   // Format imposé explicitement avant génération (demande explicite,
   // sélecteur "Aléatoire/AMRAP/Intervalle/Complexe") : si fourni et non
@@ -1887,7 +2046,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       pools[g].some(function (e) { return (e.equipment_requirements || []).indexOf("kettlebell:2") !== -1; });
   });
 
-  var chosen = [];
+  var chosen = [], scoredByGroup = {};
   var usedMuscles = new Set();
   var gripLoad = 0; // charge de préhension déjà accumulée par les exercices retenus
   // Partie 6 (demande explicite) : fatigue cumulée par ressource
@@ -1931,10 +2090,8 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       // Partie 1/11 (demande explicite) : la pénalité de complexité tient
       // désormais aussi compte du score de TECHNIQUE par famille de
       // mouvement (distinct du score de force -- voir
-      // familyTechniqueComplexityMultiplier) et de l'objectif de séance
-      // (OBJECTIVE_WEIGHTS.complexityWeightMult).
-      var objW = objectiveWeights(p);
-      complexityPenalty *= familyTechniqueComplexityMultiplier(ex, p) * objW.complexityWeightMult;
+      // familyTechniqueComplexityMultiplier).
+      complexityPenalty *= familyTechniqueComplexityMultiplier(ex, p);
       /* Grip cumulé : pénalise un exercice à forte exigence de préhension
          (rowing, suspension, port) quand la séance porte déjà beaucoup sur le
          grip (ex. éviter d'empiler 3 exercices à grip élevé en 20 minutes) —
@@ -1970,7 +2127,16 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
          avant upper_pull dans GROUP_ORDER, lui aussi plus marqué depuis que
          upper_push a davantage d'options atteignables à 2 kettlebells).
          Remonté à 2.0, qui restaure la bonne direction (vérifié à N=10000). */
-      var underloadedTwoKbPenalty = (groupHasReachableTwoKb[group] && scoringSig.load_type === "kettlebell" && scoringSig.load_count < 2) ? 2.0 : 0;
+      // Un mouvement à un bras n'est PAS sous-chargé avec une kettlebell :
+      // chaque bras la porte entièrement. Ce malus, prévu pour les
+      // mouvements à deux mains, écartait presque tous les développés et
+      // rowings à un bras dès que le rack contenait un poids en double.
+      var oneArm = isOneArmUpper(ex);
+      var underloadedTwoKbPenalty = (groupHasReachableTwoKb[group] && scoringSig.load_type === "kettlebell" && scoringSig.load_count < 2 && !oneArm) ? 2.0 : 0;
+      // Au-delà du débutant, léger avantage aux développés et rowings à un bras.
+      var oneArmBonus = oneArm && !noviceMode ? ONE_ARM_UPPER_BONUS : 0;
+      // Exercice au maximum de sa plage sans poids plus lourd : moins utile.
+      var masteredPenalty = isMastered(ex.id, calMap) ? 1.5 : 0;
       /* Biais souple (jamais une exclusion dure) demandé explicitement :
          favoriser statistiquement un exercice quand la kettlebell est
          légère par rapport au niveau ("underload") ou au contraire quand
@@ -2018,8 +2184,9 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       var score = overlap * 2.0 +
         Math.abs(intensity - targetIntensity) * (noviceMode ? 0.9 : 0.42) +
         complexityPenalty + histPenalty + cumulativeGripPenalty + underloadedTwoKbPenalty + loadBiasBonus +
+        masteredPenalty - oneArmBonus +
         cumulativeFatigueScorePenalty + similarityScorePenalty +
-        Math.random() * (noviceMode ? 0.8 : 0.5) * objW.intensityNoiseMult;
+        Math.random() * (noviceMode ? 0.8 : 0.5);
       return { score: score, ex: ex, intensity: intensity, gripD: gripD };
     });
     if (noviceMode) {
@@ -2034,6 +2201,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       }
     }
     scored.sort(function (a, b) { return a.score - b.score; });
+    scoredByGroup[group] = scored;
     /* Taille de la liste raccourcie PROPORTIONNELLE à la taille du pool
        (plancher à l'ancienne valeur fixe 3/4), pas un nombre absolu figé.
        Anomalie diagnostiquée (remontée utilisateur : "toujours les mêmes
@@ -2073,6 +2241,8 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     (picked.primary_muscles || []).concat(picked.secondary_muscles || []).forEach(function (m) { usedMuscles.add(m); });
   });
 
+  chosen = ensureCardioQuality(chosen, scoredByGroup, anchorsToday);
+
   // Partie 6 (suite) : fatigue cumulée recalculée pendant la CONSTRUCTION
   // (ordre "chosen", avant le séquençage final) -- utilisée par
   // bestRackCandidateForExercise/singleWeightRpeNudge pour que la
@@ -2104,13 +2274,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     // loadSignature/requirementsMet, nécessaire ici car isMandatoryKbAtAdvanced
     // lit directement p.kettlebellCount sans passer par ces fonctions.
     var mandatoryKbFactor = isMandatoryKbAtAdvanced(ex, effectiveKbProfile(ex, pForEx, effectiveStrengthLevel), effectiveStrengthLevel) ? 0.80 : 1.0;
-    // Partie 11 (demande explicite) : léger biais de volume selon
-    // l'objectif de séance (force : un peu moins de reps ; endurance/
-    // cardio : un peu plus) -- jamais utilisé seul pour tous les objectifs
-    // (voir OBJECTIVE_WEIGHTS, "ne pas utiliser les mêmes pondérations
-    // pour tous les objectifs").
-    var objectiveRepFactor = 1 + objectiveWeights(p).repBias;
-    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor * familyVolumeFactor(ex, p) * objectiveRepFactor);
+    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor * familyVolumeFactor(ex, p));
     // Partie 3 (suite, profil à poids unique) : correctif borné de reps si
     // le RPE effectif estimé s'écarte trop de la cible -- no-op si la
     // prescription de base tombe déjà dans la bonne fourchette.
@@ -2131,37 +2295,26 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     var key = calKey(ex.id, variant, sig);
     var cal = calMap[key];
     var calibrationApplied = false;
-    /* Bug signalé ("l'ajustement selon le retour ne fonctionne pas assez
-       bien") : la progression/réduction était stockée à plat sur la
-       calibration (une seule paire current_quantity_target/
-       current_time_target_seconds par exercice+variante+charge), alors que
-       la plage prescrite dépend aussi du FORMAT de séance (EMOM/AMRAP/
-       intervalle/complexe, voir basePrescription) — et le format est tiré
-       au hasard à chaque génération. Un retour "trop facile" donné un jour
-       en EMOM (plage large) pouvait faire grimper la cible bien au-dessus
-       du plafond AMRAP (plage réduite) ; la séance suivante en AMRAP
-       affichait alors la cible clampée au plafond AMRAP SANS JAMAIS
-       progresser ni visiblement réduire ensuite (la valeur réelle restait
-       au-dessus du plafond affiché), donnant l'impression que le retour
-       n'avait plus aucun effet. Correction : chaque format a désormais sa
-       propre sous-calibration (cal.by_format[fmt]), seul le statut de
-       sécurité (eligibility_status, blocage douleur) reste commun à tous
-       les formats — voir recalibrate/reduceTarget/increaseOneTarget. */
-    var formatCal = cal && cal.by_format ? cal.by_format[fmt] : null;
-    if (cal && cal.eligibility_status === "active" && formatCal) {
-      if (formatCal.current_quantity_target != null) {
-        var floorV = isCountUnit(pres.unit) ? 1 : 5;
-        var calQty = formatCal.current_quantity_target;
-        if (TIME_UNITS.has(pres.unit)) calQty = roundTo5(calQty);
-        pres.target_quantity = Math.min(pres.range[1], Math.max(floorV, calQty));
-        pres.target_reps = isCountUnit(pres.unit) ? pres.target_quantity : null;
-        if (pres.unit === "seconds") pres.target_work_seconds = pres.target_quantity;
-        else if (pres.unit === "seconds_per_side") pres.target_work_seconds = pres.target_quantity * 2;
-        calibrationApplied = true;
-      } else if (formatCal.current_time_target_seconds != null) {
-        pres.target_work_seconds = roundTo5(Math.max(5, Math.min(pres.target_work_seconds, formatCal.current_time_target_seconds)));
+    /* Progression partagée entre formats : cal.progress.pos situe
+       l'athlète dans la plage de l'exercice (0 = bas, 1 = haut). La même
+       position s'applique à la plage plus courte d'un AMRAP ou plus longue
+       d'un complexe, donc un retour donné dans un format compte dans tous.
+       Au-delà de 1, on va jusqu'au maximum validé par le catalogue
+       (calibration_range), sauf en intervalle où les 40 s sont la limite. */
+    if (cal && cal.eligibility_status === "active") {
+      var calQty = calibratedQuantity(cal, pres, fmt);
+      if (calQty != null) {
+        pres.target_quantity = calQty;
+        pres.target_reps = isCountUnit(pres.unit) ? calQty : null;
+        if (pres.unit === "seconds") pres.target_work_seconds = calQty;
+        else if (pres.unit === "seconds_per_side") pres.target_work_seconds = calQty * 2;
         calibrationApplied = true;
       }
+    } else if (!cal && steppedUpTo(ex, sig, p)) {
+      // Premier passage à un poids supérieur : on repart du bas de la plage.
+      pres.target_quantity = pres.range[0];
+      pres.target_reps = isCountUnit(pres.unit) ? pres.range[0] : null;
+      calibrationApplied = true;
     }
     var quantity = pres.target_quantity;
     var workSeconds = roundTo5(pres.target_work_seconds);
@@ -2184,7 +2337,8 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       prescribed_work_seconds: workSeconds, calibration_range: pres.calibration_range,
       prescription_range: pres.range, format: fmt, variant_id: variant,
       coaching_notes: ex.coaching_notes || "", safety_flags: ex.safety_flags || [],
-      difficulty: difficultyOf(ex), calibration_applied: calibrationApplied
+      difficulty: difficultyOf(ex), calibration_applied: calibrationApplied,
+      is_anchor: anchorsToday[ex.group] === ex.id
     };
   });
 
@@ -2259,7 +2413,6 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
 
 var ENGINE_CONFIG_V2 = {
   // Partie 4 : cibles d'effort indicatives par niveau (RPE sur 10),
-  // modulées ensuite par OBJECTIVE_WEIGHTS (partie 11).
   rpeTargetByLevel: { beginner: [5, 6], intermediate: [6, 7], advanced: [7, 8] },
   // Partie 6 : plafond de fatigue cumulée par ressource physiologique sur
   // UNE séance (unité arbitraire = somme des coûts fatigueResourceCost des
@@ -2286,32 +2439,13 @@ var ENGINE_CONFIG_V2 = {
   singleWeightRpeCorrectionStep: 1
 };
 
-// Partie 11 : objectifs de séance. Un seul objectif existait jusqu'ici
-// (general_full_body_conditioning, valeur fixe partout, aucun sélecteur
-// utilisateur) -- ajout des 4 autres objectifs demandés + pondérations
-// dédiées (RPE cible, préférence de plage de répétitions, poids de la
-// pénalité de complexité). "Ne pas utiliser les mêmes pondérations pour
-// tous les objectifs" (demande explicite).
-var TRAINING_GOALS = [
-  ["general_full_body_conditioning", "Conditionnement général"],
-  ["strength", "Force"],
-  ["muscular_endurance", "Endurance musculaire"],
-  ["cardio", "Cardio"],
-  ["technique", "Technique"]
-];
-var OBJECTIVE_WEIGHTS = {
-  strength: { rpeShift: +1.0, repBias: -0.18, complexityWeightMult: 1.3, intensityNoiseMult: 0.6 },
-  muscular_endurance: { rpeShift: -0.3, repBias: +0.25, complexityWeightMult: 0.9, intensityNoiseMult: 0.9 },
-  cardio: { rpeShift: +0.3, repBias: +0.12, complexityWeightMult: 0.85, intensityNoiseMult: 0.75 },
-  technique: { rpeShift: -0.8, repBias: -0.05, complexityWeightMult: 1.8, intensityNoiseMult: 1.1 },
-  general_full_body_conditioning: { rpeShift: 0, repBias: 0, complexityWeightMult: 1.0, intensityNoiseMult: 1.0 }
-};
-function objectiveWeights(p) { return OBJECTIVE_WEIGHTS[p.trainingGoal] || OBJECTIVE_WEIGHTS.general_full_body_conditioning; }
-
+// Pas d'objectif de séance (demande explicite : "tout est conditionnement
+// général et travaille toutes les qualités") : une seule pondération pour
+// tout le monde, et la couverture des qualités est assurée par
+// ensureCardioQuality en plus des 5 groupes musculaires.
 function rpeTargetForLevel(level, p) {
   var base = ENGINE_CONFIG_V2.rpeTargetByLevel[level] || ENGINE_CONFIG_V2.rpeTargetByLevel.beginner;
-  var shift = objectiveWeights(p).rpeShift;
-  return [Math.max(1, base[0] + shift), Math.min(10, base[1] + shift)];
+  return [base[0], base[1]];
 }
 
 /* ------------------------------------------------------------------
@@ -2518,12 +2652,55 @@ function rackFeasibleEntries(ex, p) {
   });
 }
 
+/* Poids visé par exercice, appris des retours (voir nextLoadTarget) :
+   profile.loadTargets[id] = { kg, type, up }. */
+function loadTargetFor(ex, p) { return (p.loadTargets && p.loadTargets[ex.id || ex.exercise_id]) || null; }
+function steppedUpTo(ex, sig, p) {
+  var t = loadTargetFor(ex, p);
+  return !!(t && t.up && sig.load_type === "kettlebell" && sig.load_kg === t.kg);
+}
+function rackEntryAllowed(ex, p, level, r) {
+  return requirementsMet(ex, Object.assign({}, p, { kettlebellRackEnabled: false, kettlebellWeightKg: r.weightKg, kettlebellCount: r.count, equipmentType: r.equipmentType || "kettlebell" }));
+}
+/* Double progression : les répétitions d'abord, puis le poids.
+   - "charge trop légère" : poids suivant tout de suite si l'écart est
+     raisonnable (+50 % au plus), sinon seulement en haut de plage ;
+   - haut de plage atteint et séance facile : poids suivant ;
+   - "charge trop lourde" : poids précédent.
+   Jamais au-delà des plafonds de sécurité (requirementsMet). Retourne null
+   si rien ne change. */
+function nextLoadTarget(ex, sx, event, atCeiling, p, level) {
+  var sig = sx.load_signature || {};
+  if (!p.kettlebellRackEnabled || sig.load_type !== "kettlebell" || event.pain_flag) return null;
+  var type = sig.equipment_type || "kettlebell", kg = sig.load_kg, cur = loadTargetFor(ex, p);
+  var options = rackFeasibleEntries(ex, p).filter(function (r) {
+    return (r.equipmentType || "kettlebell") === type && rackEntryAllowed(ex, p, level, r);
+  }).sort(function (a, b) { return a.weightKg - b.weightKg; });
+  if (loadFitOf(event) === "too_heavy") {
+    var lighter = options.filter(function (r) { return r.weightKg < kg; }).pop();
+    return lighter ? { kg: lighter.weightKg, type: type, up: false } : null;
+  }
+  if (event.technique_quality !== "clean" || event.fatigue_flag || event.perceived_difficulty === "too_hard") return null;
+  var next = options.filter(function (r) { return r.weightKg > kg; })[0];
+  if (!next || (cur && cur.kg >= next.weightKg)) return null;
+  var tooLight = loadFitOf(event) === "too_light";
+  if ((tooLight && next.weightKg <= kg * 1.5) || (atCeiling && (tooLight || event.perceived_difficulty === "too_easy"))) {
+    return { kg: next.weightKg, type: type, up: true };
+  }
+  return null;
+}
+
 function bestRackCandidateForExercise(ex, p, level, fmt, accumulatedCostBefore) {
   if (!p.kettlebellRackEnabled || !Array.isArray(p.kettlebellRack) || !p.kettlebellRack.length) return null;
   if (!usesKettlebellLoad(ex, p, level)) return null;
   var feasible = rackFeasibleEntries(ex, p);
   var distinctWeights = new Set(feasible.map(function (r) { return r.weightKg; }));
   if (distinctWeights.size <= 1) return null; // rien à optimiser conjointement
+  var learned = loadTargetFor(ex, p);
+  if (learned) {
+    var hit = feasible.filter(function (r) { return r.weightKg === learned.kg && (r.equipmentType || "kettlebell") === learned.type && rackEntryAllowed(ex, p, level, r); })[0];
+    if (hit) return { weightKg: hit.weightKg, count: hit.count || 1, equipmentType: hit.equipmentType || "kettlebell" };
+  }
   var safetyCat = loadSafetyCategory(ex);
   var ceilings = safetyCat && LOAD_SAFETY_CEILING_KG[safetyCat];
   var ceilingForLevel = ceilings ? ceilings[level] * sexStrengthFactor(p.sex, ex.group) : Infinity;
@@ -2573,9 +2750,6 @@ function singleWeightRpeNudge(pres, ex, sig, level, p, accumulatedCostBefore) {
   var delta = diff > 0 ? -step : step;
   var nextQty = Math.max(pres.calibration_range[0], Math.min(pres.calibration_range[1], pres.target_quantity + delta));
   if (nextQty === pres.target_quantity) return pres;
-  // Objectif à répétitions basses (force) : une charge trop légère ne se
-  // compense pas en ajoutant des répétitions, ce qui annulait l'objectif.
-  if (delta > 0 && objectiveWeights(p).repBias < 0) return pres;
   var clone = Object.assign({}, pres);
   clone.target_quantity = nextQty;
   clone.target_reps = nextQty;
@@ -2793,7 +2967,7 @@ function auditSession(session, profile, catalogById, recentSessionsForVariety) {
   breakdown.difficulty_level = Math.max(0, AUDIT_WEIGHTS.difficulty_level - rpeGap * 6);
   if (rpeGap > 2) anomalies.push({ session_id: session.session_id, exercise_id: null, prescribed_params: { avg_rpe: avgRpe.toFixed(1), target: rpeTarget },
     problem: "RPE moyen effectif estimé (" + avgRpe.toFixed(1) + ") très éloigné de la cible (" + rpeTarget[0] + "-" + rpeTarget[1] + ").",
-    severity: "majeure", justification: "computeEffectiveDifficulty", suggested_fix: "Revoir le ciblage d'intensité (targetIntensity) ou l'objectif de séance.", certain: false });
+    severity: "majeure", justification: "computeEffectiveDifficulty", suggested_fix: "Revoir le ciblage d'intensité (targetIntensity) ou le niveau déclaré.", certain: false });
 
   // --- Équilibre musculaire (10 pts) ---
   var balance = analyzeMuscularBalance(session.exercises);
@@ -2828,9 +3002,8 @@ function auditSession(session, profile, catalogById, recentSessionsForVariety) {
   var repeatCount = session.exercises.filter(function (sx) { return recentIds.has(sx.exercise_id); }).length;
   breakdown.diversity = Math.max(0, AUDIT_WEIGHTS.diversity - repeatCount * 2.5);
 
-  // --- Respect de l'objectif (5 pts) ---
-  var ow = objectiveWeights(p);
-  var objGap = Math.abs(avgRpe - (rpeMid)); // déjà décalé par rpeShift dans rpeTargetForLevel
+  // --- Respect de la cible d'effort (5 pts) ---
+  var objGap = Math.abs(avgRpe - rpeMid);
   breakdown.objective_respect = Math.max(0, AUDIT_WEIGHTS.objective_respect - objGap * 1.5);
 
   breakdown.load_fit = Math.max(0, AUDIT_WEIGHTS.load_fit - anomalies.filter(function (a) { return a.justification === "kettlebellLoadRatio"; }).length * 6);
@@ -2851,41 +3024,22 @@ function genId() {
 
 /* --- Recalibrage --- */
 
-function reduceTarget(cal) {
-  if (cal.current_quantity_target != null) {
-    var current = cal.current_quantity_target;
-    if (TIME_UNITS.has(cal.quantity_unit)) {
-      cal.current_quantity_target = Math.max(10, floorTo5(Math.round(current * 0.85)));
-    } else {
-      cal.current_quantity_target = Math.max(1, Math.round(current * 0.85));
-    }
-  } else if (cal.current_time_target_seconds != null) {
-    cal.current_time_target_seconds = Math.max(10, floorTo5(Math.round(cal.current_time_target_seconds * 0.85)));
+/* Position dans la plage de l'exercice, indépendante du format. */
+function positionInRange(qty, range) { return (qty - range[0]) / Math.max(1, range[1] - range[0]); }
+function calibratedQuantity(cal, pres, fmt) {
+  var isTime = TIME_UNITS.has(pres.unit), lo = pres.range[0], hi = pres.range[1];
+  var cap = fmt === "interval" ? hi : Math.max(hi, pres.calibration_range[1]);
+  var floorV = isTime ? 5 : 1, qty = null;
+  if (cal.resume_light) qty = lo * 0.7;                  // reprise après une pause pour douleur
+  else if (cal.progress) qty = lo + cal.progress.pos * Math.max(1, hi - lo);
+  else {
+    // Calibration d'une version précédente : valeur absolue, par format.
+    var legacy = cal.by_format && cal.by_format[fmt];
+    if (!legacy || legacy.current_quantity_target == null) return null;
+    qty = legacy.current_quantity_target;
   }
-}
-
-function increaseOneTarget(cal, event) {
-  var unit = cal.quantity_unit || event.prescribed_unit || "reps";
-  if (cal.current_quantity_target != null) {
-    var current = cal.current_quantity_target;
-    var ceiling = (event.calibration_range && event.calibration_range[1] != null)
-      ? event.calibration_range[1]
-      : (current + (isCountUnit(unit) ? 1 : 5));
-    var increment;
-    if (TIME_UNITS.has(unit)) { ceiling = floorTo5(ceiling); increment = 5; }
-    else { increment = 1; }
-    if (current >= ceiling) return false;
-    cal.current_quantity_target = Math.min(ceiling, current + increment);
-    return true;
-  }
-  if (cal.current_time_target_seconds != null) {
-    var ceilingT = event.prescribed_work_seconds != null ? event.prescribed_work_seconds : (cal.current_time_target_seconds + 5);
-    ceilingT = floorTo5(ceilingT);
-    if (cal.current_time_target_seconds >= ceilingT) return false;
-    cal.current_time_target_seconds = Math.min(ceilingT, cal.current_time_target_seconds + 5);
-    return true;
-  }
-  return false;
+  qty = isTime ? roundTo5(qty) : Math.round(qty);
+  return Math.max(floorV, Math.min(cap, qty));
 }
 
 /* Retour "charge" (load_fit : too_light/good/too_heavy), avec repli pour
@@ -2905,110 +3059,87 @@ function loadFitOf(e) {
   return "good";
 }
 
-function isCleanEasy(e) {
-  return e.perceived_difficulty === "too_easy" && e.technique_quality === "clean" &&
-    loadFitOf(e) !== "too_heavy" && !e.pain_flag;
-}
-
-function emptyFormatCalibration(event) {
-  return {
-    current_quantity_target: event.prescribed_quantity != null ? event.prescribed_quantity : null,
-    quantity_unit: event.prescribed_unit || "reps",
-    current_time_target_seconds: (event.prescribed_quantity == null && event.prescribed_work_seconds != null) ? event.prescribed_work_seconds : null,
-    exposure_count: 0, clean_success_count: 0, recent_feedback: []
-  };
-}
-
+/* Met à jour la calibration après un retour. Réagit dès le PREMIER retour
+   net ; deux retours "adaptée" et propres de suite font aussi avancer d'un
+   cran. Une seule variable bouge à la fois (répétitions ou secondes ; le
+   poids est géré par nextLoadTarget). */
 function recalibrate(event, oldCal) {
-  var fmt = event.format || "amrap";
-  var old = oldCal ? JSON.parse(JSON.stringify(oldCal)) : { eligibility_status: "active" };
-  old.exercise_id = event.exercise_id;
-  old.variant_id = event.variant_id;
-  old.load_signature = event.load_signature;
-  if (!old.by_format) {
-    /* Migration des anciennes calibrations "à plat" (un seul palier partagé
-       entre tous les formats — voir le commentaire dans generateWorkout sur
-       le bug "l'ajustement selon le retour ne fonctionne pas assez bien").
-       On ne peut pas savoir sous quel format l'ancienne valeur a été
-       atteinte : on la reprend seulement pour le format de CET événement
-       (le mieux qu'on puisse faire sans historique par format) ; les autres
-       formats repartiront simplement de la prescription de base la
-       prochaine fois qu'ils seront tirés, ce qui est sain. */
-    old.by_format = {};
-    if (old.current_quantity_target != null || old.current_time_target_seconds != null) {
-      old.by_format[fmt] = {
-        current_quantity_target: old.current_quantity_target != null ? old.current_quantity_target : null,
-        quantity_unit: old.quantity_unit || event.prescribed_unit || "reps",
-        current_time_target_seconds: old.current_time_target_seconds != null ? old.current_time_target_seconds : null,
-        exposure_count: old.exposure_count || 0,
-        clean_success_count: old.clean_success_count || 0,
-        recent_feedback: old.recent_feedback || []
-      };
-    }
-    delete old.current_quantity_target; delete old.quantity_unit; delete old.current_time_target_seconds;
-    delete old.exposure_count; delete old.clean_success_count; delete old.recent_feedback;
+  var cal = oldCal ? JSON.parse(JSON.stringify(oldCal)) : { eligibility_status: "active" };
+  cal.exercise_id = event.exercise_id;
+  cal.variant_id = event.variant_id;
+  cal.load_signature = event.load_signature;
+  if (!cal.eligibility_status) cal.eligibility_status = "active";
+
+  var unit = event.prescribed_unit || "reps", isTime = TIME_UNITS.has(unit), step = isTime ? 5 : 1;
+  var range = event.prescription_range || event.calibration_range || null;
+  var qty = event.prescribed_quantity != null ? event.prescribed_quantity : null;
+  var ceiling = event.format === "interval" || !event.calibration_range
+    ? (range ? range[1] : (qty != null ? qty + step : null))
+    : Math.max(range[1], event.calibration_range[1]);
+  if (isTime && ceiling != null) ceiling = Math.max(step, floorTo5(ceiling));
+  var clean = event.technique_quality === "clean" && !event.pain_flag && !event.fatigue_flag && loadFitOf(event) !== "too_heavy";
+  var action = "maintain", reason = "Même dose la prochaine fois.", next = qty, atCeiling = false;
+
+  function reduced() { return isTime ? Math.max(10, floorTo5(Math.round(qty * 0.85))) : Math.max(1, Math.min(qty - 1, Math.round(qty * 0.85))) || 1; }
+  function raise(n, why) {
+    if (qty == null) return;
+    if (qty >= ceiling) { atCeiling = true; reason = "Haut de la plage atteint."; return; }
+    next = Math.min(ceiling, qty + n * step);
+    action = "progress"; reason = why;
   }
-  if (!old.eligibility_status) old.eligibility_status = "active";
-  var fc = old.by_format[fmt] || emptyFormatCalibration(event);
-  if (fc.current_quantity_target != null && TIME_UNITS.has(fc.quantity_unit)) fc.current_quantity_target = roundTo5(fc.current_quantity_target);
-  if (fc.current_time_target_seconds != null) fc.current_time_target_seconds = roundTo5(fc.current_time_target_seconds);
-  fc.exposure_count = (fc.exposure_count || 0) + 1;
 
-  var recentPrior = fc.recent_feedback || [];
-  var recentIncl = [event].concat(recentPrior).slice(0, 3);
-
-  var action = "maintain";
-  var reason = "Prescription conservée en attendant davantage de retours.";
-
-  if (old.eligibility_status === "blocked_pending_review" || old.eligibility_status === "locked_reassessment") {
-    action = "block";
-    reason = "Exercice toujours bloqué jusqu'à une réévaluation humaine explicite.";
+  if (isPainBlockedCal(cal)) {
+    action = "block"; reason = "Exercice toujours en pause.";
   } else if (event.pain_flag) {
-    old.eligibility_status = "blocked_pending_review";
+    cal.eligibility_status = "blocked_pending_review";
+    cal.blocked_at = event.timestamp || new Date().toISOString();
     action = "block";
-    reason = "Douleur signalée : exercice bloqué (tous formats de séance confondus) pour cette charge, sans diagnostic. Une réévaluation manuelle hors application est nécessaire avant de le réactiver.";
+    reason = "Douleur signalée : exercice mis en pause. Tu pourras le reprendre depuis Profil, section « Exercices en pause ».";
   } else if (event.technique_quality === "degraded" || event.technique_quality === "uncertain") {
-    action = "regress";
-    reason = "Technique dégradée ou incertaine : réduction de la dose pour sécuriser le mouvement.";
-    reduceTarget(fc);
-    if (event.exercise_id === "ballistic_row") old.eligibility_status = "locked_reassessment";
+    action = "regress"; reason = "Technique à consolider : dose réduite.";
+    if (qty != null) next = reduced();
+    if (event.exercise_id === "ballistic_row") { cal.eligibility_status = "locked_reassessment"; cal.blocked_at = event.timestamp || new Date().toISOString(); }
   } else if (event.fatigue_flag) {
-    // Partie 13 (demande explicite) : signal distinct de "trop dur"
-    // (perceived_difficulty) -- une fatigue excessive réduit la dose
-    // comme un retour "trop dur/trop lourd", mais SANS déclencher le
-    // blocage réservé à la douleur (event.pain_flag ci-dessus), qui reste
-    // le seul signal à exiger une réévaluation humaine complète.
-    action = "reduce";
-    reason = "Fatigue excessive signalée : réduction d'une seule variable (10 à 20 %), sans blocage ni réévaluation complète.";
-    reduceTarget(fc);
+    action = "reduce"; reason = "Fatigue excessive : dose réduite.";
+    if (qty != null) next = reduced();
   } else if (event.perceived_difficulty === "too_hard" || loadFitOf(event) === "too_heavy") {
-    action = "reduce";
-    reason = "Effort excessif ou charge trop lourde signalée : réduction d'une seule variable de 10 à 20 %.";
-    reduceTarget(fc);
-  } else {
-    fc.clean_success_count = recentIncl.filter(function (e) {
-      return e.technique_quality === "clean" && loadFitOf(e) !== "too_heavy" && !e.pain_flag;
-    }).length;
-    var successes = recentIncl.filter(isCleanEasy).length;
-    if (successes >= 2) {
-      var progressed = increaseOneTarget(fc, event);
-      if (progressed) {
-        action = "progress";
-        reason = "Au moins 2 retours faciles, propres et complets sur les 3 dernières expositions dans ce format.";
-      } else {
-        reason = "Le haut de la plage de progression est déjà atteint pour ce format : maintien pour consolider.";
-      }
-    } else if (isCleanEasy(event)) {
-      reason = "Retour facile isolé : on attend une confirmation avant de progresser.";
-    }
+    action = "reduce"; reason = "Trop dur ou trop lourd : dose réduite.";
+    if (qty != null) next = reduced();
+  } else if (cal.resume_light) {
+    reason = "Reprise sans douleur : retour à la dose normale basse.";
+    action = "progress";
+    if (range) next = range[0];
+  } else if (clean && event.perceived_difficulty === "too_easy") {
+    raise(loadFitOf(event) === "too_light" ? 2 : 1, "Trop facile : on augmente.");
+  } else if (clean) {
+    if ((cal.good_streak || 0) >= 1) raise(1, "Deux séances réussies de suite : on augmente d'un cran.");
+    else reason = "Bien calibré : encore une séance réussie et on augmente.";
   }
 
-  fc.recent_feedback = recentIncl;
-  old.by_format[fmt] = fc;
-  old.last_action = action;
-  old.last_reason = reason;
-  old.last_updated = new Date().toISOString();
-  return { action: action, reason: reason, calibration: old };
+  cal.good_streak = clean && event.perceived_difficulty === "well_calibrated" && action === "maintain" && !atCeiling ? (cal.good_streak || 0) + 1 : 0;
+  if (!isPainBlockedCal(cal)) {
+    delete cal.resume_light;
+    if (qty != null && range) cal.progress = { pos: positionInRange(next, range), unit: unit };
+    cal.mastered = atCeiling && event.perceived_difficulty === "too_easy";
+  }
+  cal.exposure_count = (cal.exposure_count || 0) + 1;
+  cal.recent_feedback = [event].concat(cal.recent_feedback || []).slice(0, 3);
+  cal.last_action = action;
+  cal.last_reason = reason;
+  cal.last_updated = new Date().toISOString();
+  return { action: action, reason: reason, calibration: cal, at_ceiling: atCeiling };
+}
+
+/* Reprise d'un exercice mis en pause : redevient proposé, à dose réduite
+   (70 % du bas de plage) jusqu'au premier retour sans douleur. */
+function resumeCalibration(cal) {
+  var next = JSON.parse(JSON.stringify(cal));
+  next.eligibility_status = "active";
+  next.resume_light = true;
+  next.mastered = false;
+  next.good_streak = 0;
+  delete next.blocked_at;
+  return next;
 }
 
 /* Valeurs par défaut vérifiées contre le vrai profil produit par
@@ -3103,7 +3234,7 @@ var STATE = {
   catalogAll: (typeof EXERCISE_CATALOG !== "undefined" ? EXERCISE_CATALOG : []),
   historyDeleteConfirmId: null,
   calMap: {}, currentSession: null, history: [], soundOn: true, soundVolume: 67, flashOn: false,
-  profileDraft: null, profileFormEpoch: 0, profileWizardStep: 0, profileOpen: {},
+  profileDraft: null, profileFormEpoch: 0, profileWizardStep: 0, profileOpen: {}, resume: null, feedbackDraft: null, resumeConfirmId: null, _persistCount: 0,
   timer: null, loading: true, libFilter: { query: "", level: "all", group: "all" },
   libEditing: {},
   // formatChoice : format demandé explicitement avant de générer ("random"
@@ -3718,12 +3849,116 @@ async function refreshCalMap() {
   STATE.calMap = await dbGetCalibrations();
 }
 
+async function saveProfilePatch(patch) {
+  var p = Object.assign({}, STATE.profile, patch, { updated_at: new Date().toISOString() });
+  await dbSaveProfile(p);
+  STATE.profile = p;
+  STATE.profiles[p.id] = p;
+}
+
+/* Tire un autre exercice repère pour un groupe, sans attendre la fin du cycle. */
+async function handleReplaceAnchor(group) {
+  var cur = STATE.profile.anchors;
+  if (!cur) return;
+  var previous = (cur.previous || []).concat(cur.ids[group] || []);
+  var next = pickAnchor(group, STATE.profile, STATE.catalog, STATE.calMap, previous, null);
+  if (!next || next === cur.ids[group]) { showToast("Aucun autre exercice adapté pour ce repère."); return; }
+  var ids = Object.assign({}, cur.ids); ids[group] = next;
+  await saveProfilePatch({ anchors: Object.assign({}, cur, { ids: ids, previous: previous }) });
+  render();
+}
+
+/* Reprend un exercice en pause : toutes ses charges redeviennent actives, à
+   dose réduite, et le poids visé redescend au plus léger. */
+async function handleResumeExercise(exerciseId) {
+  var keys = Object.keys(STATE.calMap).filter(function (k) { return STATE.calMap[k].exercise_id === exerciseId; });
+  for (var i = 0; i < keys.length; i++) {
+    var next = resumeCalibration(STATE.calMap[keys[i]]);
+    await dbSaveCalibration(keys[i], next);
+    STATE.calMap[keys[i]] = next;
+  }
+  var ex = buildCatalogIndex(STATE.catalog)[exerciseId], targets = Object.assign({}, STATE.profile.loadTargets);
+  delete targets[exerciseId];
+  if (ex && STATE.profile.kettlebellRackEnabled) {
+    var blockedCal = STATE.calMap[keys[0]], sig = (blockedCal && blockedCal.load_signature) || {};
+    var lightest = sig.load_type === "kettlebell" && rackFeasibleEntries(ex, STATE.profile).filter(function (r) { return (r.equipmentType || "kettlebell") === (sig.equipment_type || "kettlebell"); })
+      .sort(function (a, b) { return a.weightKg - b.weightKg; })[0];
+    if (lightest) targets[exerciseId] = { kg: lightest.weightKg, type: lightest.equipmentType || "kettlebell", up: false };
+  }
+  await saveProfilePatch({ loadTargets: targets });
+  STATE.resumeConfirmId = null;
+  render();
+  showToast("Exercice repris, à dose réduite pour commencer.");
+}
+
+/* --- Séance en cours : reprise après fermeture --------------------------
+   La séance et le minuteur vivaient uniquement en mémoire. Ils sont copiés
+   dans localStorage (une entrée par profil) à chaque changement, toutes les
+   5 secondes pendant l'effort et quand l'app passe en arrière-plan. */
+var ACTIVE_SESSION_MAX_AGE_MS = 24 * 3600 * 1000;
+function activeSessionKey(profileId) { return "fonte_active_" + profileId; }
+function persistActiveSession() {
+  if (STATE.loading || !STATE.profile || STATE.resume) return;
+  try {
+    var key = activeSessionKey(STATE.profile.id), s = STATE.currentSession;
+    if (!s || s.status === "completed") { localStorage.removeItem(key); return; }
+    var t = null;
+    if (STATE.timer && STATE.timer.active) {
+      t = Object.assign({}, STATE.timer);
+      delete t._handle; delete t.endConfirm; delete t.restartConfirm;
+    }
+    localStorage.setItem(key, JSON.stringify({ saved_at: Date.now(), session: s, timer: t, feedback: STATE.feedbackDraft }));
+  } catch (e) { /* stockage indisponible : la séance continue normalement */ }
+}
+function restoreActiveSession() {
+  STATE.resume = null;
+  if (!STATE.profile) return;
+  try {
+    var rec = JSON.parse(localStorage.getItem(activeSessionKey(STATE.profile.id)) || "null");
+    if (!rec || !rec.session || !Array.isArray(rec.session.exercises)) return;
+    if (!(Date.now() - rec.saved_at < ACTIVE_SESSION_MAX_AGE_MS)) { localStorage.removeItem(activeSessionKey(STATE.profile.id)); return; }
+    // Minuteur commencé : on demande. Sinon la séance se rouvre telle quelle.
+    if (rec.timer) STATE.resume = { session: rec.session, timer: rec.timer };
+    else { STATE.currentSession = rec.session; STATE.feedbackDraft = rec.feedback || null; }
+  } catch (e) { STATE.resume = null; }
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") persistActiveSession(); });
+  if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("pagehide", persistActiveSession);
+}
+function resumeSummary(t, session) {
+  var left = t.mode === "amrap" ? t.totalSeconds - t.elapsed
+    : t.mode === "complex" ? t.totalSeconds - t.totalElapsed
+    : 1200 - computeActualSessionOutcome(t, session).actual_duration_seconds;
+  return (FORMAT_LABELS[session.format] || session.format) + ", tour " + t.round + ", " + fmtMMSS(Math.max(0, left)) + " restantes";
+}
+function renderResumeCard() {
+  var r = STATE.resume;
+  return '<div class="card"><h2>Reprendre ta séance ?</h2>' +
+    '<div class="sub">' + esc(resumeSummary(r.timer, r.session)) + '. Le chrono s\'est arrêté à la fermeture de l\'app.</div>' +
+    '<button class="btn primary" id="resumeBtn" type="button">Reprendre</button>' +
+    '<div class="btn-row" style="margin-top:10px;"><button class="btn secondary" id="resumeEndBtn" type="button">Terminer et noter</button>' +
+    '<button class="btn ghost" id="resumeDropBtn" type="button">Abandonner</button></div></div>';
+}
+function attachResumeEvents() {
+  function open() { var r = STATE.resume; STATE.resume = null; STATE.currentSession = r.session; STATE.timer = r.timer; }
+  $("#resumeBtn").addEventListener("click", function () {
+    open();
+    STATE.timer.active = true; STATE.timer.running = true;
+    requestWakeLock(); render(); window.scrollTo(0, 0); tickTimer();
+  });
+  $("#resumeEndBtn").addEventListener("click", function () { open(); finishTimer(); });
+  $("#resumeDropBtn").addEventListener("click", function () { STATE.resume = null; STATE.currentSession = null; STATE.timer = null; render(); });
+}
+
 async function handleGenerate() {
   if (!STATE.isOwner) { showToast("Lecture seule : tu ne peux pas générer de séance ici."); return; }
   try {
     await refreshCalMap();
     var completed7d = await dbGetCompletedSessions(20);
     var now = new Date();
+    var refreshed = ensureAnchors(STATE.profile, STATE.catalog, STATE.calMap, now);
+    if (refreshed.changed) await saveProfilePatch({ anchors: refreshed.anchors });
     completed7d = completed7d.filter(function (s) {
       var dt = now - new Date(s.completed_at);
       return dt >= 0 && dt <= 7 * 86400000;
@@ -3779,7 +4014,7 @@ async function handleSaveProfile(formData) {
     trxAvailable: formData.trxAvailable,
     strengthLevel: formData.strengthLevel,
     technicalLevel: formData.technicalLevel,
-    trainingGoal: formData.trainingGoal || base.trainingGoal
+    trainingGoal: "general_full_body_conditioning"
   });
   if (!p.id) p.id = "p_" + Date.now().toString(36) + "_" + Math.floor(Math.random() * 1000);
   p.updated_at = new Date().toISOString();
@@ -3847,6 +4082,7 @@ async function handleSubmitFeedback(session, answers) {
   // puis on persiste une seule fois à la fin (évite N sauvegardes DB).
   var catalogById = STATE._catalogById || (STATE._catalogById = buildCatalogIndex(STATE.catalog));
   var movementFamilyProfile = Object.assign({}, STATE.profile.movementFamilyProfile);
+  var loadTargets = Object.assign({}, STATE.profile.loadTargets);
   for (var i = 0; i < session.exercises.length; i++) {
     var ex = session.exercises[i];
     var a = answers[i];
@@ -3861,11 +4097,21 @@ async function handleSubmitFeedback(session, answers) {
       perceived_difficulty: a.perceived_difficulty, technique_quality: a.technique_quality,
       load_fit: a.load_fit, pain_flag: a.pain_flag, fatigue_flag: a.fatigue_flag,
       prescribed_unit: ex.prescribed_unit, prescribed_quantity: ex.prescribed_quantity,
-      prescribed_work_seconds: ex.prescribed_work_seconds, calibration_range: ex.calibration_range,
+      prescribed_work_seconds: ex.prescribed_work_seconds, calibration_range: ex.calibration_range, prescription_range: ex.prescription_range,
       timestamp: new Date().toISOString()
     };
     var oldCal = STATE.calMap[key] || null;
     var result = recalibrate(event, oldCal);
+    var catEx = catalogById[ex.exercise_id];
+    var nextLoad = catEx && nextLoadTarget(catEx, ex, event, result.at_ceiling, STATE.profile, STATE.profile.strengthLevel || "beginner");
+    if (nextLoad) {
+      loadTargets[ex.exercise_id] = nextLoad;
+      result.calibration.mastered = false;
+      if (nextLoad.up) { result.action = "progress"; result.reason = "Prochaine fois : " + nextLoad.kg + " kg."; }
+      else { result.action = "reduce"; result.reason = "Trop lourd : " + nextLoad.kg + " kg la prochaine fois."; }
+    } else if (result.at_ceiling && result.calibration.mastered) {
+      result.reason = "Maximum atteint avec ton matériel : une variante plus difficile sera privilégiée.";
+    }
     await dbSaveCalibration(key, result.calibration);
     STATE.calMap[key] = result.calibration;
     results.push({ name: ex.name, action: result.action, reason: result.reason });
@@ -3875,7 +4121,8 @@ async function handleSubmitFeedback(session, answers) {
       load_fit: a.load_fit, pain_flag: !!a.pain_flag, fatigue_flag: !!a.fatigue_flag,
       action: result.action, reason: result.reason
     });
-    movementFamilyProfile = applyMovementFamilyFeedback(movementFamilyProfile, ex.exercise_id, loadFitOf(event), catalogById, event.perceived_difficulty);
+    // Une douleur ne dit rien de la force : elle ne nourrit pas ce profil.
+    if (!event.pain_flag) movementFamilyProfile = applyMovementFamilyFeedback(movementFamilyProfile, ex.exercise_id, loadFitOf(event), catalogById, event.perceived_difficulty);
     // Partie 1 (demande explicite) : technique et fatigue agrégées SÉPARÉMENT
     // du score de force/charge ci-dessus (jamais déduites l'une de l'autre).
     movementFamilyProfile = applyMovementFamilyTechniqueFeedback(movementFamilyProfile, ex.exercise_id, event.technique_quality, catalogById);
@@ -3888,7 +4135,7 @@ async function handleSubmitFeedback(session, answers) {
   session.feedback_results = feedbackResults;
   // Persistance du profil de force/faiblesse mis à jour (même motif que
   // handleToggleBlockExercise : clone-and-reassign de STATE.profile/profiles).
-  var updatedProfile = Object.assign({}, STATE.profile, { movementFamilyProfile: movementFamilyProfile, updated_at: new Date().toISOString() });
+  var updatedProfile = Object.assign({}, STATE.profile, { movementFamilyProfile: movementFamilyProfile, loadTargets: loadTargets, updated_at: new Date().toISOString() });
   await dbSaveProfile(updatedProfile);
   STATE.profile = updatedProfile;
   STATE.profiles[updatedProfile.id] = updatedProfile;
@@ -3968,6 +4215,7 @@ function attachWelcomeEvents() {
 /* --- Vue Séance --- */
 
 function renderSeance() {
+  if (STATE.resume) return renderResumeCard();
   if (STATE.timer && STATE.timer.active) return renderTimerView();
   if (STATE.currentSession && STATE.currentSession.status === "feedback") return renderFeedbackView(STATE.currentSession);
 
@@ -4083,6 +4331,7 @@ function renderExerciseItem(ex, num, current) {
   if (ex.safety_flags && ex.safety_flags.length) {
     html += '<div class="ex-flags">' + ex.safety_flags.map(function (f) { return '<span class="chip warn">' + esc(f) + '</span>'; }).join(" ") + '</div>';
   }
+  if (ex.is_anchor) html += '<div class="ex-flags"><span class="chip format">repère</span></div>';
   if (ex.calibration_applied) html += '<div class="ex-flags"><span class="chip good">ajusté selon ta calibration</span></div>';
   html += '<button class="ex-demo-btn" type="button" data-exercise-id="' + esc(ex.exercise_id || "") + '" data-exercise-name="' + esc(ex.name || "") + '">Voir la démonstration</button>';
   html += '</div>';
@@ -4090,6 +4339,7 @@ function renderExerciseItem(ex, num, current) {
 }
 
 function attachSeanceEvents() {
+  if (STATE.resume) { attachResumeEvents(); return; }
   var gen = $("#genBtn"); if (gen) gen.addEventListener("click", handleGenerate);
   var fmtSel = $("#fmtChoiceSelect"); if (fmtSel) fmtSel.addEventListener("change", function () {
     STATE.formatChoice = fmtSel.value;
@@ -4108,6 +4358,7 @@ function attachSeanceEvents() {
     }
     STATE._historyCache = null;
     render();
+    window.scrollTo(0, 0);
   });
   var exportImg = $("#exportImgBtn"); if (exportImg) exportImg.addEventListener("click", handleExportSessionImage);
 }
@@ -4549,6 +4800,7 @@ function tickTimer() {
       if (finished) break;
     }
     if (!finished) {
+      if (++STATE._persistCount % 5 === 0) persistActiveSession();
       updateTimerTick();
       tickTimer();
     }
@@ -4610,6 +4862,7 @@ function finishTimer() {
   }
   STATE._historyCache = null;
   render();
+  window.scrollTo(0, 0);
 }
 
 function fmtMMSS(totalSec) {
@@ -4820,6 +5073,7 @@ function renderTimerInPlace() {
     $("#mainView").innerHTML = renderTimerView();
     attachTimerEvents();
   }
+  persistActiveSession();
 }
 
 function attachTimerEvents() {
@@ -4986,81 +5240,101 @@ function feedbackSummaryLine(fr) {
   return parts.join(" · ") + " — " + lbl[0];
 }
 
-function renderFeedbackView(session) {
-  var html = '<div class="card"><h2>Ton retour sur la séance</h2><div class="sub">Pour chaque exercice, indique ton ressenti réel — ça ajuste automatiquement la prochaine séance.</div></div>';
-  session.exercises.forEach(function (ex, i) {
-    html += '<div class="feedback-block" data-idx="' + i + '">' +
-      '<h3>' + (i + 1) + '. ' + esc(ex.name) + '</h3>' +
-      Object.keys(FEEDBACK_CHOICES).map(function (field) {
-        var label = field === "perceived_difficulty" ? "Ressenti" : field === "technique_quality" ? "Technique" : "Charge";
-        return '<div class="feedback-group" data-field="' + field + '">' +
-          '<div class="fg-label">' + label + '</div>' +
-          '<div class="choice-row">' + FEEDBACK_CHOICES[field].map(function (c, ci) {
-            // Sélection par défaut à l'index 1 ("bien calibré"/"propre"/"bien")
-            // pour les 3 champs : le milieu de chaque triplet est l'option
-            // neutre pour perceived_difficulty et load_fit ; technique_quality
-            // reste à l'index 0 ("Propre") qui est déjà son option neutre/positive.
-            return '<span class="choice-pill' + (ci === (field === "technique_quality" ? 0 : 1) ? " selected" : "") + '" data-value="' + c[0] + '">' + c[1] + '</span>';
-          }).join("") + '</div></div>';
-      }).join("") +
-      '<div class="toggle-row"><span>Douleur ressentie</span><label class="switch"><input type="checkbox" data-field="pain_flag"><span class="track"></span></label></div>' +
-    '<div class="toggle-row"><span>Fatigue excessive (distincte de "trop dur")</span><label class="switch"><input type="checkbox" data-field="fatigue_flag"><span class="track"></span></label></div>' +
-      '</div>';
+/* Retour express : une question pour toute la séance, puis seulement les
+   exercices à signaler. Rien n'est présélectionné : l'ancien formulaire (25
+   réglages déjà sur "tout va bien") laissait valider sans lire et faussait
+   la calibration. Une réponse propre à un exercice l'emporte sur la réponse
+   globale. */
+var GLOBAL_FEEDBACK = [["too_easy", "Trop facile"], ["well_calibrated", "Adaptée"], ["too_hard", "Trop dure"]];
+function feedbackDraftFor(session) {
+  var d = STATE.feedbackDraft;
+  if (!d || d.session_id !== session.session_id) d = STATE.feedbackDraft = { session_id: session.session_id, global: null, items: {}, open: {} };
+  return d;
+}
+function feedbackAnswers(session, draft) {
+  return session.exercises.map(function (ex, i) {
+    return Object.assign({ perceived_difficulty: draft.global || "well_calibrated", technique_quality: "clean", load_fit: "good", pain_flag: false, fatigue_flag: false }, draft.items[i]);
   });
-  html += '<button class="btn primary" id="submitFeedbackBtn" type="button">Valider mes retours</button>';
-  html += '<div class="btn-row secondary-row"><button class="btn ghost small" id="skipFeedbackBtn" type="button">Ignorer — pas de retour cette fois</button></div>';
-  // Demande explicite ("bouton retour en arrière... en cas de fausse
-  // manip") : arriver ici (fin de minuteur ou "Noter mon retour") ne doit
-  // pas être un aller sans retour — permet de revenir à la séance/au
-  // minuteur sans rien valider ni perdre la séance (son statut n'est pas
-  // encore "completed" à ce stade, donc rien n'a été définitivement acté).
-  html += '<div class="btn-row secondary-row"><button class="btn ghost small" id="backToSessionBtn" type="button">◂ Revenir à la séance (annuler)</button></div>';
-  html += '<div id="feedbackResults"></div>';
+}
+function feedbackItemSummary(item) {
+  if (!item) return "";
+  var parts = [];
+  if (item.pain_flag) parts.push("douleur");
+  if (item.fatigue_flag) parts.push("fatigue excessive");
+  ["perceived_difficulty", "technique_quality", "load_fit"].forEach(function (f) {
+    if (!item[f]) return;
+    parts.push({ perceived_difficulty: "ressenti", technique_quality: "technique", load_fit: "charge" }[f] + " : " + optionLabel(FEEDBACK_CHOICES[f], item[f]).toLowerCase());
+  });
+  return parts.join(", ");
+}
+function renderFeedbackView(session) {
+  var draft = feedbackDraftFor(session), answers = feedbackAnswers(session, draft);
+  var html = '<div class="card"><h2>Comment était la séance ?</h2>' +
+    '<div class="choice-row fb-global">' + GLOBAL_FEEDBACK.map(function (g) {
+      return '<button type="button" class="choice-pill' + (draft.global === g[0] ? " selected" : "") + '" data-global="' + g[0] + '" aria-pressed="' + (draft.global === g[0]) + '">' + g[1] + '</button>';
+    }).join("") + '</div>' +
+    '<h3 class="fb-title">Un exercice à signaler ?</h3>' +
+    '<div class="sub">Douleur, mauvaise charge ou ressenti différent du reste. Sinon, valide directement.</div>';
+  session.exercises.forEach(function (ex, i) {
+    var a = answers[i], sum = feedbackItemSummary(draft.items[i]);
+    var bodyweight = (ex.load_signature || {}).load_type === "bodyweight";
+    html += '<details class="fb-item" data-idx="' + i + '"' + (draft.open[i] ? " open" : "") + '><summary><span>' + esc(ex.name) +
+      '<span class="fb-sum"' + (sum ? "" : " hidden") + '>' + esc(sum) + '</span></span></summary>' +
+      '<div class="toggle-row"><span>Douleur</span><label class="switch"><input type="checkbox" data-field="pain_flag"' + (a.pain_flag ? " checked" : "") + '><span class="track"></span></label></div>';
+    Object.keys(FEEDBACK_CHOICES).forEach(function (field) {
+      if (field === "load_fit" && bodyweight) return;
+      var label = field === "perceived_difficulty" ? "Ressenti" : field === "technique_quality" ? "Technique" : "Charge";
+      html += '<div class="feedback-group" data-field="' + field + '"><div class="fg-label">' + label + '</div><div class="choice-row">' +
+        FEEDBACK_CHOICES[field].map(function (ch) {
+          return '<button type="button" class="choice-pill' + (a[field] === ch[0] ? " selected" : "") + '" data-value="' + ch[0] + '">' + ch[1] + '</button>';
+        }).join("") + '</div></div>';
+    });
+    html += '<div class="toggle-row"><span>Fatigue excessive</span><label class="switch"><input type="checkbox" data-field="fatigue_flag"' + (a.fatigue_flag ? " checked" : "") + '><span class="track"></span></label></div></details>';
+  });
+  html += '<button class="btn primary" id="submitFeedbackBtn" type="button" style="margin-top:16px;"' + (draft.global ? "" : " disabled") + '>' + (draft.global ? "Valider" : "Réponds d\'abord à la question") + '</button>' +
+    '<div class="btn-row secondary-row fb-links"><button class="btn ghost small" id="skipFeedbackBtn" type="button">Passer sans noter</button>' +
+    '<button class="btn ghost small" id="backToSessionBtn" type="button">◂ Revenir à la séance</button></div>' + '</div>';
   return html;
 }
 
 function attachFeedbackEvents(session) {
-  document.querySelectorAll(".feedback-block").forEach(function (block) {
-    block.querySelectorAll(".feedback-group").forEach(function (group) {
-      group.querySelectorAll(".choice-pill").forEach(function (pill) {
-        pill.addEventListener("click", function () {
-          group.querySelectorAll(".choice-pill").forEach(function (p) { p.classList.remove("selected"); });
-          pill.classList.add("selected");
-        });
-      });
+  var draft = feedbackDraftFor(session);
+  function refresh() { var y = window.scrollY; render(); window.scrollTo(0, y); }
+  document.querySelectorAll("[data-global]").forEach(function (b) {
+    b.addEventListener("click", function () { draft.global = b.dataset.global; refresh(); });
+  });
+  document.querySelectorAll(".fb-item").forEach(function (el) {
+    var i = el.dataset.idx;
+    function set(field, value) { draft.items[i] = Object.assign({}, draft.items[i]); draft.items[i][field] = value; refresh(); }
+    el.addEventListener("toggle", function () { draft.open[i] = el.open; });
+    el.querySelectorAll(".feedback-group .choice-pill").forEach(function (pill) {
+      pill.addEventListener("click", function () { set(pill.closest(".feedback-group").dataset.field, pill.dataset.value); });
+    });
+    el.querySelectorAll("input[data-field]").forEach(function (inp) {
+      inp.addEventListener("change", function () { set(inp.dataset.field, inp.checked); });
     });
   });
   var submit = $("#submitFeedbackBtn");
   if (submit) submit.addEventListener("click", async function () {
     if (!STATE.isOwner) { showToast("Lecture seule."); return; }
+    if (!draft.global) return;
     submit.disabled = true; submit.textContent = "Enregistrement…";
-    var answers = [];
-    document.querySelectorAll(".feedback-block").forEach(function (block) {
-      var a = { perceived_difficulty: "well_calibrated", technique_quality: "clean", load_fit: "good", pain_flag: false, fatigue_flag: false };
-      block.querySelectorAll(".feedback-group").forEach(function (group) {
-        var field = group.dataset.field;
-        var sel = group.querySelector(".choice-pill.selected");
-        if (sel) a[field] = sel.dataset.value;
-      });
-      var painInput = block.querySelector('input[data-field="pain_flag"]');
-      a.pain_flag = !!(painInput && painInput.checked);
-      var fatigueInput = block.querySelector('input[data-field="fatigue_flag"]');
-      a.fatigue_flag = !!(fatigueInput && fatigueInput.checked);
-      answers.push(a);
-    });
+    var answers = feedbackAnswers(session, draft);
     try {
       var results = await handleSubmitFeedback(session, answers);
-      var resEl = $("#feedbackResults");
-      resEl.innerHTML = results.map(function (r) {
+      STATE.feedbackDraft = null;
+      persistActiveSession();
+      // Bilan affiché jusqu'à ce que l'utilisateur le ferme (il disparaissait
+      // après 2 secondes, trop court pour lire ce qui change).
+      $("#mainView").innerHTML = '<div class="card"><h2>Pour la prochaine fois</h2>' + results.map(function (r) {
         var lbl = ACTION_LABELS[r.action] || [r.action, "neutral"];
-        return '<div class="result-line chip ' + lbl[1] + '" style="display:block; margin-bottom:6px;">' + esc(r.name) + ' — ' + lbl[0] + ' : ' + esc(r.reason) + '</div>';
-      }).join("");
-      submit.style.display = "none";
-      showToast("Retours enregistrés, calibration mise à jour.");
-      setTimeout(function () { STATE.currentSession = null; render(); }, 2200);
+        return '<div class="fb-result ' + lbl[1] + '">' + esc(r.name) + '<small>' + esc(r.reason) + '</small></div>';
+      }).join("") + '<button class="btn primary" id="feedbackDoneBtn" type="button" style="margin-top:14px;">Terminé</button></div>';
+      window.scrollTo(0, 0);
+      $("#feedbackDoneBtn").addEventListener("click", function () { STATE.currentSession = null; render(); });
     } catch (e) {
       console.error(e);
-      submit.disabled = false; submit.textContent = "Valider mes retours";
+      submit.disabled = false; submit.textContent = "Valider";
       showToast("Erreur pendant l'enregistrement.");
     }
   });
@@ -5071,7 +5345,7 @@ function attachFeedbackEvents(session) {
     try {
       await handleSkipFeedback(session);
       showToast("Retour ignoré — séance marquée terminée, calibration inchangée.");
-      setTimeout(function () { STATE.currentSession = null; render(); }, 1200);
+      setTimeout(function () { STATE.currentSession = null; STATE.feedbackDraft = null; render(); }, 1200);
     } catch (e) {
       console.error(e); skip.disabled = false;
       showToast("Erreur pendant la clôture de la séance.");
@@ -6099,7 +6373,7 @@ function readProfileFields() {
   val("#f_weight", "kettlebellWeightKg", function (v) { return parseFloat(v) || 16; });
   val("#f_count", "kettlebellCount", function (v) { return parseInt(v, 10); });
   chk("#f_pullup", "pullUpBarAvailable"); chk("#f_stepbox", "stableStepOrBox"); chk("#f_trx", "trxAvailable");
-  val("#f_strength_level", "strengthLevel"); val("#f_technical_level", "technicalLevel"); val("#f_training_goal", "trainingGoal");
+  val("#f_strength_level", "strengthLevel"); val("#f_technical_level", "technicalLevel");
   return out;
 }
 function captureProfileDraft() {
@@ -6167,13 +6441,6 @@ function renderProfileFieldsLevel(p) {
     '<select id="f_technical_level">' + ["beginner", "intermediate", "advanced"].map(function (lv) {
       return '<option value="' + lv + '"' + (p.technicalLevel === lv ? " selected" : "") + '>' + LEVEL_LABELS[lv] + '</option>';
     }).join("") + '</select></label>' +
-    // Partie 11 (demande explicite) : objectif de séance -- un seul
-    // objectif existait jusqu'ici (general_full_body_conditioning, figé,
-    // aucun sélecteur) -- voir TRAINING_GOALS/OBJECTIVE_WEIGHTS.
-    '<label class="field"><span class="label-text">Objectif de séance</span>' +
-    '<select id="f_training_goal">' + TRAINING_GOALS.map(function (g) {
-      return '<option value="' + g[0] + '"' + ((p.trainingGoal || "general_full_body_conditioning") === g[0] ? " selected" : "") + '>' + esc(g[1]) + '</option>';
-    }).join("") + '</select></label>' +
     '<div class="sub" style="margin-top:-6px;">Exemple : fort mais technique limitée -> accès aux charges adaptées à ta force sur des mouvements simples, le temps de progresser techniquement. Technique avancée mais force en reprise -> mouvements plus complexes débloqués, avec un volume/une charge réduits.</div>';
 }
 
@@ -6232,6 +6499,35 @@ function soundSummary() {
   return (STATE.soundOn ? "Bips à " + STATE.soundVolume + " %" : "Bips coupés") + (STATE.flashOn ? ", flash activé" : ", flash désactivé");
 }
 
+function exerciseNameById(id) {
+  var ex = buildCatalogIndex(STATE.catalog)[id];
+  return ex ? ex.name_fr : id;
+}
+function renderAnchorsSection() {
+  var a = STATE.profile.anchors;
+  if (!a || !a.ids) return renderSection("anchors", "Exercices repères", "Choisis à ta prochaine séance", '<div class="sub">Trois exercices (tirage, poussée, jambes) reviennent pendant 4 semaines pour que tu progresses dessus. Le reste de la séance varie.</div>');
+  var week = Math.floor((Date.now() - new Date(a.started_at).getTime()) / (7 * 86400000)) + 1;
+  var body = '<div class="sub">Deux de ces exercices reviennent à chaque séance, en alternance. Ils changent toutes les 4 semaines.</div>' +
+    ANCHOR_GROUPS.filter(function (g) { return a.ids[g]; }).map(function (g) {
+      return '<div class="pause-row"><span class="pr-text">' + esc(exerciseNameById(a.ids[g])) + '<small>' + ANCHOR_GROUP_LABELS[g] + '</small></span>' +
+        '<button class="btn secondary small" type="button" data-replace-anchor="' + g + '">Changer</button></div>';
+    }).join("");
+  return renderSection("anchors", "Exercices repères", week > 4 ? "Renouvelés à ta prochaine séance" : "Semaine " + Math.max(1, week) + " sur 4", body);
+}
+function renderPausedSection() {
+  var blocked = painBlockedIds(STATE.calMap), ids = Object.keys(blocked);
+  if (!ids.length) return "";
+  var body = '<div class="sub">Ces exercices ne sont plus proposés. La reprise se fait à dose réduite et avec ton poids le plus léger. Si la douleur persiste ou revient, demande un avis médical avant de reprendre.</div>' +
+    ids.map(function (id) {
+      var cal = blocked[id], confirming = STATE.resumeConfirmId === id;
+      var date = cal.blocked_at || cal.last_updated;
+      var why = (cal.eligibility_status === "locked_reassessment" ? "Technique à revoir" : "Douleur signalée") + (date ? " le " + new Date(date).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "");
+      return '<div class="pause-row"><span class="pr-text">' + esc(exerciseNameById(id)) + '<small>' + esc(confirming ? "Le mouvement est sans douleur aujourd'hui ?" : why) + '</small></span>' +
+        '<button class="btn ' + (confirming ? "primary" : "secondary") + ' small" type="button" data-resume-ex="' + esc(id) + '">' + (confirming ? "Oui, reprendre" : "Reprendre") + '</button></div>';
+    }).join("");
+  return renderSection("paused", "Exercices en pause", ids.length + (ids.length > 1 ? " exercices" : " exercice"), body);
+}
+
 function renderProfil() {
   var creatingNew = STATE.profileFormMode === "new" || !STATE.profile;
   var p = profileFormValues();
@@ -6244,9 +6540,10 @@ function renderProfil() {
       renderSection("you", "Toi", [p.name || "Profil", optionLabel([["non_precise", "sexe non précisé"], ["homme", "homme"], ["femme", "femme"]], p.sex)].join(", "), renderProfileFieldsYou(p)) +
       renderSection("weights", "Poids", weightsSummary(p), renderProfileFieldsWeights(p)) +
       renderSection("gear", "Autre matériel", gearSummary(p), renderProfileFieldsGear(p)) +
-      renderSection("level", "Niveau et objectif", "Force : " + LEVEL_LABELS[p.strengthLevel] + ", technique : " + LEVEL_LABELS[p.technicalLevel] + ", objectif : " + optionLabel(TRAINING_GOALS, p.trainingGoal || TRAINING_GOALS[0][0]), renderProfileFieldsLevel(p)) +
+      renderSection("level", "Niveau", "Force : " + LEVEL_LABELS[p.strengthLevel] + ", technique : " + LEVEL_LABELS[p.technicalLevel], renderProfileFieldsLevel(p)) +
       '</div>' +
       '<button class="btn primary" id="saveProfilBtn" type="button" style="margin-bottom:22px;">Enregistrer les modifications</button>';
+    html += renderPausedSection() + renderAnchorsSection();
     html += renderSection("sound", "Son et flash", soundSummary(), renderSoundFields());
   }
   // Sauvegarde/restauration accessible même sans profil (restaurer juste
@@ -6420,6 +6717,16 @@ function attachProfilEvents() {
   });
 
   var sound = $("#f_sound"); if (sound) sound.addEventListener("change", function () { STATE.soundOn = sound.checked; try { localStorage.setItem("fonte_sound", STATE.soundOn ? "1" : "0"); } catch (e) {} });
+  document.querySelectorAll("[data-replace-anchor]").forEach(function (b) {
+    b.addEventListener("click", function () { b.disabled = true; handleReplaceAnchor(b.dataset.replaceAnchor).catch(function (e) { console.error(e); showToast("Échec de l'enregistrement."); }).then(function () { b.disabled = false; }); });
+  });
+  document.querySelectorAll("[data-resume-ex]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (STATE.resumeConfirmId !== b.dataset.resumeEx) { STATE.resumeConfirmId = b.dataset.resumeEx; render(); return; }
+      b.disabled = true;
+      handleResumeExercise(b.dataset.resumeEx).catch(function (e) { console.error(e); b.disabled = false; showToast("Échec de l'enregistrement."); });
+    });
+  });
   document.querySelectorAll("details.section").forEach(function (d) {
     d.addEventListener("toggle", function () { STATE.profileOpen[d.dataset.section] = d.open; });
   });
@@ -6539,6 +6846,7 @@ render = function () {
   if (STATE.tab === "profil") captureProfileDraft();
   updateEffortMode();
   _origRender();
+  persistActiveSession();
   if (STATE.tab === "seance" && STATE.currentSession && STATE.currentSession.status === "feedback" && !(STATE.timer && STATE.timer.active)) {
     attachFeedbackEvents(STATE.currentSession);
   }
@@ -6611,6 +6919,7 @@ async function init() {
       STATE.hiddenExerciseIds = await dbGetHiddenExerciseIds();
       rebuildEffectiveCatalog();
     } catch (e) { console.error(e); }
+    restoreActiveSession();
   }
   STATE.loading = false;
   render();
@@ -6628,6 +6937,8 @@ async function switchActiveProfile(id) {
   STATE.currentSession = null;
   STATE._historyCache = null;
   STATE.calMap = {};
+  STATE.feedbackDraft = null;
+  restoreActiveSession();
   render();
   try {
     STATE.calMap = await dbGetCalibrations();

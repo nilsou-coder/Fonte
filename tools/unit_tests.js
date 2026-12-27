@@ -162,15 +162,76 @@ function defaultProfile(overrides) {
   check('chaque exercice a une position connue', catalog.every(e => ctx.POSITION_ORDER.indexOf(ctx.exercisePosition(e)) !== -1));
 })();
 
-// --- Objectif force : jamais plus de répétitions que l'objectif général ---
+// --- Progression : partagée entre formats, dès le premier retour net ---
+function fb(sx, over) {
+  return Object.assign({ exercise_id: sx.exercise_id, variant_id: sx.variant_id, load_signature: sx.load_signature, format: sx.format,
+    perceived_difficulty: 'well_calibrated', technique_quality: 'clean', load_fit: 'good', pain_flag: false, fatigue_flag: false,
+    prescribed_unit: sx.prescribed_unit, prescribed_quantity: sx.prescribed_quantity, prescribed_work_seconds: sx.prescribed_work_seconds,
+    calibration_range: sx.calibration_range, prescription_range: sx.prescription_range }, over);
+}
+const sample = { exercise_id: 'goblet_squat', variant_id: 'standard', format: 'amrap', prescribed_unit: 'reps', prescribed_quantity: 6,
+  calibration_range: [6, 12], prescription_range: [4, 9], load_signature: { load_type: 'kettlebell', load_kg: 16, load_count: 1, equipment_type: 'kettlebell' } };
 (function () {
-  function meanReps(goal) {
-    let s = 0, n = 0;
-    for (let i = 0; i < 300; i++) ctx.generateWorkout(defaultProfile({ trainingGoal: goal }), catalog, [], {}, [], 'amrap').exercises
-      .forEach(e => { if (/reps/.test(e.prescribed_unit)) { s += e.prescribed_quantity; n++; } });
-    return s / n;
-  }
-  check('force < général en répétitions', meanReps('strength') < meanReps('general_full_body_conditioning'));
+  const r = ctx.recalibrate(fb(sample, { perceived_difficulty: 'too_easy' }), null);
+  check('un seul "trop facile" fait progresser', r.action === 'progress' && r.calibration.progress.pos > (6 - 4) / 5);
+  const q = f => ctx.calibratedQuantity(r.calibration, { unit: 'reps', range: f, calibration_range: [6, 12] }, 'complex');
+  check('le progrès compte dans un autre format', q([5, 11]) === 9 && q([4, 9]) === 7);
+  const a = ctx.recalibrate(fb(sample), null), b = ctx.recalibrate(fb(sample), a.calibration);
+  check('deux retours adaptés de suite font progresser', a.action === 'maintain' && b.action === 'progress');
+  check('"trop dur" réduit', ctx.recalibrate(fb(sample, { perceived_difficulty: 'too_hard' }), null).calibration.progress.pos < 0.4);
+  check('haut de plage signalé', ctx.recalibrate(fb(sample, { perceived_difficulty: 'too_easy', prescribed_quantity: 12 }), null).at_ceiling);
+})();
+
+// --- Poids : double progression sur le rack ---
+(function () {
+  const p = defaultProfile({ kettlebellRackEnabled: true, kettlebellCount: 0, kettlebellRack: [12, 16, 20].map(w => ({ weightKg: w, count: 2, equipmentType: 'kettlebell' })) });
+  const ex = catalogById.goblet_squat, L = 'intermediate';
+  const up = ctx.nextLoadTarget(ex, sample, fb(sample, { load_fit: 'too_light' }), false, p, L);
+  check('charge trop légère : poids suivant', up && up.kg === 20 && up.up);
+  const down = ctx.nextLoadTarget(ex, sample, fb(sample, { load_fit: 'too_heavy' }), false, p, L);
+  check('charge trop lourde : poids précédent', down && down.kg === 12);
+  check('jamais plus lourd après une douleur', ctx.nextLoadTarget(ex, sample, fb(sample, { load_fit: 'too_light', pain_flag: true }), true, p, L) === null);
+  const picked = ctx.bestRackCandidateForExercise(ex, Object.assign({}, p, { loadTargets: { goblet_squat: up } }), L, 'amrap', {});
+  check('le poids appris est utilisé', picked.weightKg === 20);
+})();
+
+// --- Repères : 2 par séance, stables 4 semaines puis renouvelés ---
+(function () {
+  let p = defaultProfile({});
+  const t0 = new Date('2026-01-01T10:00:00Z'), day = n => new Date(t0.getTime() + n * 864e5);
+  const a = ctx.ensureAnchors(p, catalog, {}, t0); p.anchors = a.anchors;
+  check('3 repères choisis', Object.keys(a.anchors.ids).length === 3);
+  check('repères stables pendant le cycle', !ctx.ensureAnchors(p, catalog, {}, day(27)).changed);
+  const b = ctx.ensureAnchors(p, catalog, {}, day(28));
+  check('repères renouvelés au cycle suivant', b.changed && Object.keys(b.anchors.ids).every(g => b.anchors.ids[g] !== a.anchors.ids[g]));
+  let two = true, hist = [];
+  for (let i = 0; i < 40; i++) { const s = ctx.generateWorkout(p, catalog, hist.slice(0, 3), {}, hist.slice(0, 5), 'random'); if (s.exercises.filter(e => e.is_anchor).length !== 2) two = false; hist.unshift(s); }
+  check('2 repères par séance malgré l\'anti-redondance', two);
+  const cal = { k: { exercise_id: a.anchors.ids.upper_pull, eligibility_status: 'blocked_pending_review' } };
+  check('repère douloureux remplacé', ctx.ensureAnchors(p, catalog, cal, day(3)).anchors.ids.upper_pull !== a.anchors.ids.upper_pull);
+})();
+
+// --- Douleur : pause pour toutes les charges, reprise allégée ---
+(function () {
+  const p = defaultProfile({ kettlebellRackEnabled: true, kettlebellCount: 0, kettlebellRack: [12, 16, 20].map(w => ({ weightKg: w, count: 2, equipmentType: 'kettlebell' })) });
+  const r = ctx.recalibrate(fb(sample, { pain_flag: true }), null), cal = { x: r.calibration };
+  let seen = false;
+  for (let i = 0; i < 300; i++) if (ctx.generateWorkout(p, catalog, [], cal, [], 'random').exercises.some(e => e.exercise_id === 'goblet_squat')) seen = true;
+  check('exercice douloureux jamais proposé, quel que soit le poids', !seen);
+  const resumed = ctx.resumeCalibration(r.calibration);
+  const q = ctx.calibratedQuantity(resumed, { unit: 'reps', range: [6, 10], calibration_range: [6, 12] }, 'amrap');
+  check('reprise à dose réduite', q === 4 && Object.keys(ctx.painBlockedIds({ x: resumed })).length === 0);
+  const after = ctx.recalibrate(fb(sample, { prescribed_quantity: 3 }), resumed);
+  check('retour à la dose normale basse ensuite', !after.calibration.resume_light && after.calibration.progress.pos === 0);
+})();
+
+// --- Haut du corps : les mouvements à un bras sortent réellement ---
+(function () {
+  const p = defaultProfile({ kettlebellRackEnabled: true, kettlebellCount: 0, kettlebellRack: [8, 16].map(w => ({ weightKg: w, count: 2, equipmentType: 'kettlebell' })) });
+  let one = 0, all = 0;
+  for (let i = 0; i < 400; i++) ctx.generateWorkout(p, catalog, [], {}, [], 'random').exercises.forEach(e => {
+    if (/^upper/.test(e.group)) { all++; if (ctx.isOneArmUpper(catalogById[e.exercise_id])) one++; } });
+  check('un bras : entre 15 et 60 % du haut du corps (' + Math.round(100 * one / all) + ' %)', one / all > 0.15 && one / all < 0.6);
 })();
 
 console.log('\n' + passed + ' tests réussis, ' + failed + ' échoués.');

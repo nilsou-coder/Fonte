@@ -105,11 +105,6 @@ const PROFILES = [
   ['une_seule_charge', defaultProfile({ kettlebellWeightKg: 16, kettlebellCount: 1, strengthLevel: 'intermediate', technicalLevel: 'intermediate' })],
   ['materiel_complet', defaultProfile({ kettlebellWeightKg: 20, kettlebellCount: 2, pullUpBarAvailable: true, trxAvailable: true, strengthLevel: 'advanced', technicalLevel: 'advanced' })],
   ['poids_du_corps_uniquement', defaultProfile({ kettlebellWeightKg: 0, kettlebellCount: 0, pullUpBarAvailable: true, trxAvailable: false, strengthLevel: 'beginner', technicalLevel: 'beginner' })],
-  ['objectif_force', defaultProfile({ trainingGoal: 'strength', strengthLevel: 'intermediate', technicalLevel: 'intermediate' })],
-  ['objectif_endurance', defaultProfile({ trainingGoal: 'muscular_endurance', strengthLevel: 'intermediate', technicalLevel: 'intermediate' })],
-  ['objectif_cardio', defaultProfile({ trainingGoal: 'cardio', strengthLevel: 'intermediate', technicalLevel: 'intermediate' })],
-  ['objectif_technique', defaultProfile({ trainingGoal: 'technique', strengthLevel: 'intermediate', technicalLevel: 'intermediate' })],
-  ['objectif_general', defaultProfile({ trainingGoal: 'general_full_body_conditioning', strengthLevel: 'intermediate', technicalLevel: 'intermediate' })],
   ['femme_debutante', defaultProfile({ sex: 'femme', strengthLevel: 'beginner', technicalLevel: 'beginner' })],
   ['homme_avance', defaultProfile({ sex: 'homme', strengthLevel: 'advanced', technicalLevel: 'advanced' })]
 ];
