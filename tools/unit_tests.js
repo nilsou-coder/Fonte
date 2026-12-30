@@ -195,20 +195,16 @@ const sample = { exercise_id: 'goblet_squat', variant_id: 'standard', format: 'a
   check('le poids appris est utilisé', picked.weightKg === 20);
 })();
 
-// --- Repères : 2 par séance, stables 4 semaines puis renouvelés ---
+// --- Variété : aucun exercice ne revient d'une séance à l'autre ---
 (function () {
-  let p = defaultProfile({});
-  const t0 = new Date('2026-01-01T10:00:00Z'), day = n => new Date(t0.getTime() + n * 864e5);
-  const a = ctx.ensureAnchors(p, catalog, {}, t0); p.anchors = a.anchors;
-  check('3 repères choisis', Object.keys(a.anchors.ids).length === 3);
-  check('repères stables pendant le cycle', !ctx.ensureAnchors(p, catalog, {}, day(27)).changed);
-  const b = ctx.ensureAnchors(p, catalog, {}, day(28));
-  check('repères renouvelés au cycle suivant', b.changed && Object.keys(b.anchors.ids).every(g => b.anchors.ids[g] !== a.anchors.ids[g]));
-  let two = true, hist = [];
-  for (let i = 0; i < 40; i++) { const s = ctx.generateWorkout(p, catalog, hist.slice(0, 3), {}, hist.slice(0, 5), 'random'); if (s.exercises.filter(e => e.is_anchor).length !== 2) two = false; hist.unshift(s); }
-  check('2 repères par séance malgré l\'anti-redondance', two);
-  const cal = { k: { exercise_id: a.anchors.ids.upper_pull, eligibility_status: 'blocked_pending_review' } };
-  check('repère douloureux remplacé', ctx.ensureAnchors(p, catalog, cal, day(3)).anchors.ids.upper_pull !== a.anchors.ids.upper_pull);
+  const p = defaultProfile({ anchors: { started_at: new Date().toISOString(), ids: { upper_pull: 'chin_up' } } });
+  let repeat = 0, hist = [];
+  for (let i = 0; i < 40; i++) {
+    const s = ctx.generateWorkout(p, catalog, hist.slice(0, 3), {}, hist.slice(0, 5), 'random');
+    if (hist[0] && s.exercises.some(e => hist[0].exercises.some(h => h.exercise_id === e.exercise_id))) repeat++;
+    hist.unshift(s);
+  }
+  check('aucune répétition imposée, même avec un ancien profil à repères', repeat === 0);
 })();
 
 // --- Douleur : pause pour toutes les charges, reprise allégée ---

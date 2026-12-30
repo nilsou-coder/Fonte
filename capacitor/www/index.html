@@ -1751,16 +1751,6 @@ function commonComplexLoadProfile(chosen, p, level) {
   return best;
 }
 
-/* --- Exercices repères -------------------------------------------------
-   Demande : pouvoir réellement progresser. Avec ~70 exercices différents en
-   24 séances, aucun ne revenait assez pour avancer. Chaque cycle de 4
-   semaines fixe donc 3 repères (tirage, poussée, jambes) ; chaque séance en
-   contient 2, en alternance, et les 3 autres places restent variées.
-   profile.anchors = { started_at, ids: {groupe: id}, previous: [ids] }. */
-var ANCHOR_GROUPS = ["upper_pull", "upper_push", "lower_body"];
-var ANCHOR_GROUP_LABELS = { upper_pull: "Tirage", upper_push: "Poussée", lower_body: "Jambes" };
-var ANCHOR_CYCLE_DAYS = 28;
-
 function isPainBlockedCal(cal) {
   return !!cal && (cal.eligibility_status === "blocked_pending_review" || cal.eligibility_status === "locked_reassessment");
 }
@@ -1778,94 +1768,14 @@ function isMastered(exerciseId, calMap) {
   return Object.keys(calMap || {}).some(function (k) { return calMap[k].exercise_id === exerciseId && calMap[k].mastered; });
 }
 
-function anchorCandidates(group, p, catalog, calMap) {
-  var tech = p.technicalLevel || "beginner", str = p.strengthLevel || "beginner";
-  var byId = buildCatalogIndex(catalog), blocked = painBlockedIds(calMap);
-  var pools = requirementsEligiblePool(p, catalog);
-  var list = pools.amrap[group].filter(function (ex) {
-    // Doit pouvoir revenir dans n'importe quel format de séance.
-    return FORMATS.every(function (f) { return pools[f][group].indexOf(ex) !== -1; });
-  });
-  return list.filter(function (ex) {
-    var fam = movementFamilyForExercise(ex), d = difficultyOf(ex);
-    if (!fam || /isolation/.test(fam) || /^ankle/.test(ex.movement_pattern || "")) return false;
-    if (ex.family_role === "accessory_only" || blocked[ex.id]) return false;
-    if (!isCountUnit(ex.prescription_by_level[str].unit)) return false; // progression en répétitions
-    if (tech === "beginner" && (d.technical > 2 || d.stability > 3)) return false;
-    return tech === "beginner" || !isSuperseded(ex, byId, LEVELS[tech], p);
-  });
-}
-function pickAnchor(group, p, catalog, calMap, avoidIds, minIntensity) {
-  var str = p.strengthLevel || "beginner";
-  var target = str === "beginner" ? 2.0 : (str === "intermediate" ? 3.0 : 3.8);
-  var all = anchorCandidates(group, p, catalog, calMap);
-  var fresh = all.filter(function (ex) { return avoidIds.indexOf(ex.id) === -1 && !isMastered(ex.id, calMap); });
-  var harder = minIntensity == null ? [] : fresh.filter(function (ex) { return catalogIntensity(ex) >= minIntensity; });
-  var pool = harder.length ? harder : (fresh.length ? fresh : all);
-  if (!pool.length) return null;
-  return pool.map(function (ex) {
-    var loaded = loadSignature(ex, p, str).load_type === "kettlebell";
-    var score = Math.abs(catalogIntensity(ex) - target) * 1.5 - (loaded ? 0.6 : 0) + Math.random() * 0.8;
-    return { ex: ex, score: score };
-  }).sort(function (a, b) { return a.score - b.score; })[0].ex.id;
-}
-function catalogIntensity(ex) {
-  var d = difficultyOf(ex);
-  return DIFF_KEYS.reduce(function (s, k) { return s + (d[k] != null ? d[k] : 2); }, 0) / DIFF_KEYS.length;
-}
-
-/* Renvoie les repères à jour. Un cycle terminé renouvelle les trois ; sinon
-   seul un repère devenu impossible (matériel, douleur, exercice masqué) ou
-   maîtrisé (haut de plage atteint sans poids plus lourd) est remplacé. */
-function ensureAnchors(p, catalog, calMap, now) {
-  var cur = p.anchors, t = (now || new Date()).getTime();
-  var age = cur && cur.started_at ? (t - new Date(cur.started_at).getTime()) / 86400000 : Infinity;
-  var renew = !(age >= 0 && age < ANCHOR_CYCLE_DAYS);
-  var old = (cur && cur.ids) || {}, byId = buildCatalogIndex(catalog);
-  var avoid = renew ? ANCHOR_GROUPS.map(function (g) { return old[g]; }).filter(Boolean) : ((cur && cur.previous) || []);
-  var ids = {}, changed = renew;
-  ANCHOR_GROUPS.forEach(function (g) {
-    var id = old[g], mastered = id && isMastered(id, calMap);
-    var valid = id && !mastered && anchorCandidates(g, p, catalog, calMap).some(function (ex) { return ex.id === id; });
-    if (!renew && valid) { ids[g] = id; return; }
-    var next = pickAnchor(g, p, catalog, calMap, avoid.concat(id || []), mastered && byId[id] ? catalogIntensity(byId[id]) : null);
-    if (next) ids[g] = next;
-    if (next !== id) changed = true;
-  });
-  return { changed: changed, anchors: { started_at: renew ? new Date(t).toISOString() : cur.started_at, ids: ids, previous: avoid } };
-}
-
-/* 2 repères par séance : on laisse de côté celui qui est revenu le plus
-   souvent dans les 3 dernières séances terminées. */
-function anchorsForSession(p, completedHistory) {
-  var ids = p.anchors && p.anchors.ids;
-  if (!ids) return {};
-  var groups = ANCHOR_GROUPS.filter(function (g) { return ids[g]; });
-  if (groups.length > 2) {
-    var last = (completedHistory || []).slice(0, 3);
-    var skip = groups.map(function (g) {
-      var n = Math.random() * 0.5;
-      last.forEach(function (s, i) {
-        if ((s.exercises || []).some(function (e) { return e.exercise_id === ids[g]; })) n += 1 + (i === 0 ? 0.6 : 0);
-      });
-      return { g: g, n: n };
-    }).sort(function (a, b) { return b.n - a.n; })[0].g;
-    groups = groups.filter(function (g) { return g !== skip; });
-  }
-  var out = {};
-  groups.forEach(function (g) { out[g] = ids[g]; });
-  return out;
-}
-
 /* "Travaille toutes les qualités" : si aucun des 5 mouvements ne sollicite
-   vraiment le souffle, une place libre (jamais un repère) passe à un
+   vraiment le souffle, une place passe à un
    mouvement plus cardio du même groupe, quand le profil en a un. */
 var CARDIO_QUALITY_MIN = 3;
-function ensureCardioQuality(chosen, scoredByGroup, anchorsToday) {
+function ensureCardioQuality(chosen, scoredByGroup) {
   if (chosen.some(function (ex) { return difficultyOf(ex).cardio >= CARDIO_QUALITY_MIN; })) return chosen;
   var options = [];
   GROUP_ORDER.forEach(function (g, i) {
-    if (anchorsToday[g] === chosen[i].id) return;
     scoredByGroup[g].forEach(function (s) {
       if (difficultyOf(s.ex).cardio >= CARDIO_QUALITY_MIN) options.push({ index: i, ex: s.ex, score: s.score });
     });
@@ -1973,20 +1883,20 @@ function commonVestKgFor(chosen, p) {
   var learned = chosen.filter(function (ex) { return p.vestProgress && p.vestProgress[ex.id]; });
   return Math.min(cap, Math.min.apply(null, (learned.length ? learned : chosen).map(function (ex) { return vestTargetFor(ex, p); })));
 }
-/* Gilet demandé en 40/20 : on vise 2 mouvements lestés. On remplace d'abord
-   une place libre ; un repère seulement s'il n'y aurait sinon aucun gilet.
-   Le seul mouvement cardio de la séance n'est jamais retiré. */
-function ensureVestMoves(chosen, scoredByGroup, pools, anchorsToday, canLoad) {
+/* Gilet demandé en 40/20 : on vise 2 mouvements lestés parmi les candidats du
+   jour, et au moins 1 en élargissant à tous les exercices possibles. Le seul
+   mouvement cardio de la séance n'est jamais retiré. */
+function ensureVestMoves(chosen, scoredByGroup, pools, canLoad) {
   var out = chosen.slice();
-  [false, true].forEach(function (allowAnchor) {
+  [false, true].forEach(function (wide) {
     for (var guard = 0; guard < 2; guard++) {
       var count = out.filter(canLoad).length;
-      if (count >= (allowAnchor ? 1 : 2)) return;
+      if (count >= (wide ? 1 : 2)) return;
       var cardio = out.filter(function (ex) { return difficultyOf(ex).cardio >= CARDIO_QUALITY_MIN; });
       var options = [];
       GROUP_ORDER.forEach(function (g, i) {
-        if (canLoad(out[i]) || (!allowAnchor && anchorsToday[g] === out[i].id)) return;
-        var list = allowAnchor ? pools[g].map(function (ex) { return { ex: ex, score: 0 }; }) : scoredByGroup[g];
+        if (canLoad(out[i])) return;
+        var list = wide ? pools[g].map(function (ex) { return { ex: ex, score: 0 }; }) : scoredByGroup[g];
         list.forEach(function (s) {
           if (!canLoad(s.ex)) return;
           if (cardio.length === 1 && cardio[0] === out[i] && difficultyOf(s.ex).cardio < CARDIO_QUALITY_MIN) return;
@@ -2065,7 +1975,6 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
 
   var painBlocked = painBlockedIds(calMap);
   function isBlocked(ex) { return !!painBlocked[ex.id]; }
-  var anchorsToday = anchorsForSession(p, completedHistory);
   /* Gilet : demandé séance par séance. On ne l'enfile et ne le retire que
      pendant les récupérations du 40/20 ; en continu (AMRAP, complexe), les 5
      mouvements doivent pouvoir se faire avec. */
@@ -2102,9 +2011,6 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
          ce filtre plutôt que de bloquer la génération. */
       var afterHistoryExclusion = supersededPool.filter(function (ex) { return !recentExerciseIds.has(ex.id); });
       filtered[g] = afterHistoryExclusion.length ? afterHistoryExclusion : supersededPool;
-      // Repère du jour : seule exception à l'anti-redondance, il doit revenir.
-      var anchorEx = anchorsToday[g] && base.filter(function (ex) { return ex.id === anchorsToday[g]; })[0];
-      if (anchorEx) filtered[g] = [anchorEx];
       if (filtered[g].length === 0) ok = false;
     });
     if (ok) availableFormats.push({ fmt: fmt, pools: filtered });
@@ -2349,13 +2255,13 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     (picked.primary_muscles || []).concat(picked.secondary_muscles || []).forEach(function (m) { usedMuscles.add(m); });
   });
 
-  chosen = ensureCardioQuality(chosen, scoredByGroup, anchorsToday);
+  chosen = ensureCardioQuality(chosen, scoredByGroup);
   if (vestOn && fmt === "interval") {
     var vestPools = {};
     GROUP_ORDER.forEach(function (g) {
       vestPools[g] = byFormat[fmt][g].filter(function (ex) { return !isBlocked(ex) && !isSuperseded(ex, catalogById, levelRank, p); });
     });
-    chosen = ensureVestMoves(chosen, scoredByGroup, vestPools, anchorsToday, function (ex) { return VEST_LOADED_IDS.indexOf(ex.id) !== -1 && vestAllowed(ex) > 0; });
+    chosen = ensureVestMoves(chosen, scoredByGroup, vestPools, function (ex) { return VEST_LOADED_IDS.indexOf(ex.id) !== -1 && vestAllowed(ex) > 0; });
   }
 
   // Partie 6 (suite) : fatigue cumulée recalculée pendant la CONSTRUCTION
@@ -2473,8 +2379,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       prescribed_work_seconds: workSeconds, calibration_range: pres.calibration_range,
       prescription_range: pres.range, format: fmt, variant_id: variant,
       coaching_notes: ex.coaching_notes || "", safety_flags: ex.safety_flags || [],
-      difficulty: difficultyOf(ex), calibration_applied: calibrationApplied,
-      is_anchor: anchorsToday[ex.group] === ex.id
+      difficulty: difficultyOf(ex), calibration_applied: calibrationApplied
     };
   });
 
@@ -4007,18 +3912,6 @@ async function saveProfilePatch(patch) {
   STATE.profiles[p.id] = p;
 }
 
-/* Tire un autre exercice repère pour un groupe, sans attendre la fin du cycle. */
-async function handleReplaceAnchor(group) {
-  var cur = STATE.profile.anchors;
-  if (!cur) return;
-  var previous = (cur.previous || []).concat(cur.ids[group] || []);
-  var next = pickAnchor(group, STATE.profile, STATE.catalog, STATE.calMap, previous, null);
-  if (!next || next === cur.ids[group]) { showToast("Aucun autre exercice adapté pour ce repère."); return; }
-  var ids = Object.assign({}, cur.ids); ids[group] = next;
-  await saveProfilePatch({ anchors: Object.assign({}, cur, { ids: ids, previous: previous }) });
-  render();
-}
-
 /* Reprend un exercice en pause : toutes ses charges redeviennent actives, à
    dose réduite, et le poids visé redescend au plus léger. */
 async function handleResumeExercise(exerciseId) {
@@ -4108,8 +4001,6 @@ async function handleGenerate() {
     await refreshCalMap();
     var completed7d = await dbGetCompletedSessions(20);
     var now = new Date();
-    var refreshed = ensureAnchors(STATE.profile, STATE.catalog, STATE.calMap, now);
-    if (refreshed.changed) await saveProfilePatch({ anchors: refreshed.anchors });
     completed7d = completed7d.filter(function (s) {
       var dt = now - new Date(s.completed_at);
       return dt >= 0 && dt <= 7 * 86400000;
@@ -4538,7 +4429,6 @@ function renderExerciseItem(ex, num, current) {
   if (ex.safety_flags && ex.safety_flags.length) {
     html += '<div class="ex-flags">' + ex.safety_flags.map(function (f) { return '<span class="chip warn">' + esc(f) + '</span>'; }).join(" ") + '</div>';
   }
-  if (ex.is_anchor) html += '<div class="ex-flags"><span class="chip format">repère</span></div>';
   if (ex.calibration_applied) html += '<div class="ex-flags"><span class="chip good">ajusté selon ta calibration</span></div>';
   html += '<button class="ex-demo-btn" type="button" data-exercise-id="' + esc(ex.exercise_id || "") + '" data-exercise-name="' + esc(ex.name || "") + '">Voir la démonstration</button>';
   html += '</div>';
@@ -6759,17 +6649,6 @@ function exerciseNameById(id) {
   var ex = buildCatalogIndex(STATE.catalog)[id];
   return ex ? ex.name_fr : id;
 }
-function renderAnchorsSection() {
-  var a = STATE.profile.anchors;
-  if (!a || !a.ids) return renderSection("anchors", "Exercices repères", "Choisis à ta prochaine séance", '<div class="sub">Trois exercices (tirage, poussée, jambes) reviennent pendant 4 semaines pour que tu progresses dessus. Le reste de la séance varie.</div>');
-  var week = Math.floor((Date.now() - new Date(a.started_at).getTime()) / (7 * 86400000)) + 1;
-  var body = '<div class="sub">Deux de ces exercices reviennent à chaque séance, en alternance. Ils changent toutes les 4 semaines.</div>' +
-    ANCHOR_GROUPS.filter(function (g) { return a.ids[g]; }).map(function (g) {
-      return '<div class="pause-row"><span class="pr-text">' + esc(exerciseNameById(a.ids[g])) + '<small>' + ANCHOR_GROUP_LABELS[g] + '</small></span>' +
-        '<button class="btn secondary small" type="button" data-replace-anchor="' + g + '">Changer</button></div>';
-    }).join("");
-  return renderSection("anchors", "Exercices repères", week > 4 ? "Renouvelés à ta prochaine séance" : "Semaine " + Math.max(1, week) + " sur 4", body);
-}
 function renderPausedSection() {
   var blocked = painBlockedIds(STATE.calMap), ids = Object.keys(blocked);
   if (!ids.length) return "";
@@ -6799,7 +6678,7 @@ function renderProfil() {
       renderSection("level", "Niveau", "Force : " + LEVEL_LABELS[p.strengthLevel] + ", technique : " + LEVEL_LABELS[p.technicalLevel], renderProfileFieldsLevel(p)) +
       '</div>' +
       '<button class="btn primary" id="saveProfilBtn" type="button" style="margin-bottom:22px;">Enregistrer les modifications</button>';
-    html += renderPausedSection() + renderAnchorsSection();
+    html += renderPausedSection();
     html += renderSection("sound", "Son et flash", soundSummary(), renderSoundFields());
   }
   // Sauvegarde/restauration accessible même sans profil (restaurer juste
@@ -6974,9 +6853,6 @@ function attachProfilEvents() {
   });
 
   var sound = $("#f_sound"); if (sound) sound.addEventListener("change", function () { STATE.soundOn = sound.checked; try { localStorage.setItem("fonte_sound", STATE.soundOn ? "1" : "0"); } catch (e) {} });
-  document.querySelectorAll("[data-replace-anchor]").forEach(function (b) {
-    b.addEventListener("click", function () { b.disabled = true; handleReplaceAnchor(b.dataset.replaceAnchor).catch(function (e) { console.error(e); showToast("Échec de l'enregistrement."); }).then(function () { b.disabled = false; }); });
-  });
   document.querySelectorAll("[data-resume-ex]").forEach(function (b) {
     b.addEventListener("click", function () {
       if (STATE.resumeConfirmId !== b.dataset.resumeEx) { STATE.resumeConfirmId = b.dataset.resumeEx; render(); return; }

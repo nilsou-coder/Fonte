@@ -1,6 +1,6 @@
 // Service worker Fonte : l'app fonctionne hors ligne et se met à jour seule.
 // Fichiers de l'app : réseau d'abord (4 s maximum), sinon copie locale.
-const CACHE_NAME = "fonte-cache-v5";
+const CACHE_NAME = "fonte-cache-v6";
 const CORE_ASSETS = ["./", "./catalog.js", "./media.js", "./manifest.webmanifest", "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-32.png"];
 
 // Certains hébergeurs redirigent /index.html vers /. Safari refuse une page
