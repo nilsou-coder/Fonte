@@ -4390,8 +4390,23 @@ function renderNoDbBanner() {
   return '<div class="card"><div class="banner danger">Le stockage n\'est pas disponible dans ce contexte. Ouvre cet artefact depuis Claude (connecté) pour utiliser l\'application.</div></div>';
 }
 
+/* Safari sur iPhone/iPad, app pas encore installée. Les données de Safari ne
+   suivent pas l'app installée et peuvent être effacées : il faut installer
+   AVANT de créer son profil. Un iPad se présente comme un Mac tactile. */
+function needsIosInstall() {
+  if (typeof navigator === "undefined" || typeof window === "undefined" || window.Capacitor) return false;
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent || "") || (/Macintosh/.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1);
+  var installed = navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  return ios && !installed && !(typeof claude !== "undefined" && claude);
+}
+function renderIosInstallCard() {
+  if (!needsIosInstall()) return "";
+  return '<div class="card"><h2>Installe Fonte d\'abord</h2>' +
+    '<div class="sub">Dans Safari, touche le bouton Partager, puis « Sur l\'écran d\'accueil ». Ouvre ensuite Fonte depuis son icône et crée ton profil là-bas : ce que tu enregistres dans Safari ne passe pas dans l\'app installée.</div></div>';
+}
+
 function renderWelcome() {
-  return '' +
+  return renderIosInstallCard() +
     '<div class="card">' +
       '<h2>Bienvenue</h2>' +
       '<div class="sub">Configure ton profil pour générer ta première séance.</div>' +
@@ -4778,12 +4793,25 @@ function flashScreen(freq) {
   el.animate([{ opacity: countdown ? 0.45 : 0.95 }, { opacity: 0 }], { duration: countdown ? 220 : 650, easing: "ease-out" });
 }
 
+/* iOS n'autorise le son que si l'audio a été démarré pendant un appui, et le
+   coupe quand l'app passe en arrière-plan. Or les bips partent d'un
+   minuteur : on réveille donc l'audio à chaque appui. */
+function unlockAudio() {
+  if (!STATE.soundOn) return;
+  try {
+    var ctx = STATE._actx || (STATE._actx = new (window.AudioContext || window.webkitAudioContext)());
+    if (ctx.state !== "running" && ctx.resume) { var r = ctx.resume(); if (r && r.catch) r.catch(function () {}); }
+  } catch (e) { /* audio indisponible */ }
+}
+if (typeof document !== "undefined") ["touchend", "click"].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
+
 function beep(freq, durMs) {
   if (STATE.flashOn) flashScreen(freq || 880);
   var peak = beepGain();
   if (!STATE.soundOn || peak < 0.0002) return;
   try {
     var ctx = STATE._actx || (STATE._actx = new (window.AudioContext || window.webkitAudioContext)());
+    if (ctx.state !== "running" && ctx.resume) { var r = ctx.resume(); if (r && r.catch) r.catch(function () {}); }
     var osc = ctx.createOscillator(); var gain = ctx.createGain();
     osc.frequency.value = freq || 880; osc.type = "sine";
     osc.connect(gain); gain.connect(ctx.destination);
@@ -7310,6 +7338,8 @@ if (typeof document !== "undefined") {
   // (Bug corrigé : cet appel était auparavant sauté hors de Claude, d'où le
   // message "stockage non disponible" dans l'app Android/PC.)
   init();
+  // Demande au navigateur de ne pas effacer les données si la place manque.
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   // Mise à jour en place (Android, APK distribué hors Play Store) : jamais
   // bloquant pour le démarrage, voir checkAndroidApkUpdate() plus bas.
   checkAndroidApkUpdate();

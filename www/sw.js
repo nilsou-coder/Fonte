@@ -1,38 +1,53 @@
-// Service worker Fonte — cache minimal pour un fonctionnement hors-ligne de base.
-const CACHE_NAME = "fonte-cache-v4";
-const CORE_ASSETS = ["./index.html", "./catalog.js", "./media.js", "./manifest.webmanifest"];
+// Service worker Fonte : l'app fonctionne hors ligne et se met à jour seule.
+// Fichiers de l'app : réseau d'abord (4 s maximum), sinon copie locale.
+const CACHE_NAME = "fonte-cache-v5";
+const CORE_ASSETS = ["./", "./catalog.js", "./media.js", "./manifest.webmanifest", "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-32.png"];
+
+// Certains hébergeurs redirigent /index.html vers /. Safari refuse une page
+// issue d'une redirection : on en garde une copie propre.
+async function clean(resp) {
+  if (!resp.redirected) return resp;
+  return new Response(await resp.blob(), { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+}
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => {})
-  );
-  self.skipWaiting();
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(CORE_ASSETS.map(async (url) => {
+      const resp = await fetch(url, { cache: "reload" });
+      if (!resp.ok) throw new Error(url + " " + resp.status);
+      await cache.put(url, await clean(resp));
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith("fonte-cache-") && k !== CACHE_NAME).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
-  // Images de démonstration externes (RepDB / MarvinNazari / free-exercise-db) :
-  // on ne les mets jamais en cache, elles passent toujours par le réseau (pas de
-  // média embarqué dans l'app, par design).
-  if (event.request.method !== "GET" || new URL(event.request.url).origin !== self.location.origin) {
-    return;
-  }
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((resp) => {
-        const copy = resp.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
-        return resp;
-      }).catch(() => cached);
-    })
-  );
+  const req = event.request;
+  // Démonstrations externes : jamais mises en cache, toujours par le réseau.
+  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  const isPage = req.mode === "navigate";
+  const key = isPage ? "./" : req;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const network = fetch(isPage ? "./" : req, { cache: "no-cache" }).then(async (resp) => {
+      const out = await clean(resp);
+      if (out.ok) await cache.put(key, out.clone());
+      return out;
+    });
+    network.catch(() => {});
+    const cached = await cache.match(key);
+    if (!cached) return network;
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(null), 4000));
+    const resp = await Promise.race([network.catch(() => null), timeout]);
+    return resp && resp.ok ? resp : cached;
+  })());
 });

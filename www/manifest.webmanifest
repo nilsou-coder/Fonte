@@ -2,10 +2,10 @@
   "name": "Fonte",
   "short_name": "Fonte",
   "description": "Entraînement kettlebell — Fonte",
-  "start_url": "./index.html",
+  "id": "./", "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#0d0f14",
   "theme_color": "#0d0f14",
   "icons": [
