@@ -270,6 +270,7 @@
   .fb-result.good small { color: var(--good); }
   .fb-result.danger small { color: var(--danger); }
   button.choice-pill { font-family: inherit; cursor: pointer; }
+  .vest-cue { color: var(--accent); font-weight: 700; }
   .fb-global { display: flex; gap: 8px; margin: 12px 0 20px; }
   .fb-global .choice-pill { flex: 1; min-height: 52px; padding: 8px 4px; font-size: 15px; text-align: center; justify-content: center; }
   .fb-title { font-size: 17px; margin: 0 0 4px; }
@@ -573,8 +574,9 @@ function equipmentLabelFromCatalog(ex, equipmentType) {
    donc préféré au paramètre equipmentType global quand il est présent ; ce
    dernier reste le repli pour une séance plus ancienne, sauvegardée avant
    l'ajout de ce champ à load_signature. */
+function fmtKg(kg) { return String(kg).replace(".", ","); }
 function equipmentLabelFromSig(sig, equipmentType) {
-  if (!sig || sig.load_type !== "kettlebell") return "Poids du corps";
+  if (!sig || sig.load_type !== "kettlebell") return sig && sig.vest_kg ? "Gilet " + fmtKg(sig.vest_kg) + " kg" : "Poids du corps";
   var type = sig.equipment_type || equipmentType;
   var word = sig.load_count >= 2 ? equipmentWord(2, type) : equipmentWord(1, type);
   var label = (sig.load_count >= 2 ? "2 " : "1 ") + word;
@@ -1505,7 +1507,7 @@ function suspendedBodyweightRepFactor(ex, sex) {
 }
 
 function calKey(exerciseId, variantId, sig) {
-  var raw = exerciseId + "__" + variantId + "__" + sig.load_type + "_" + sig.load_kg + "_" + sig.load_count + "_" + sig.hold_mode;
+  var raw = exerciseId + "__" + variantId + "__" + sig.load_type + "_" + sig.load_kg + "_" + sig.load_count + "_" + sig.hold_mode + (sig.vest_kg ? "_vest" + sig.vest_kg : "");
   return raw.replace(/[^a-zA-Z0-9_\-.]/g, "_");
 }
 
@@ -1906,6 +1908,105 @@ function computeHistoryPenalty(ex, completedHistory, now) {
    plus bas) — avec la cible elle-même supprimée, toute la fonction perdait
    sa raison d'être. */
 
+/* --- Gilet lesté (repris de Fonte Ops, réservé ici aux profils avancés) --
+   LOADED : mouvements au poids du corps que le gilet charge utilement.
+   NEUTRAL : on peut le garder sur soi (formats en continu) sans risque.
+   Tout le reste (allongé sur le dos lesté, inversés, suspensions statiques,
+   kettlebell...) l'exclut. */
+var VEST_LOADED_IDS = ["air_squat", "reverse_lunge", "split_squat", "lateral_lunge", "step_up", "forward_lunge", "bulgarian_split_squat", "loaded_walking_lunge", "cossack_squat", "isometric_squat_hold", "single_leg_sit_to_stand", "calf_raise", "single_leg_calf_raise",
+  "standard_pushup", "close_grip_pushup", "decline_pushup", "deep_rom_pushup_handles", "hand_release_pushup",
+  "pull_up", "chin_up", "neutral_grip_pull_up", "wide_grip_pull_up", "trx_row", "trx_row_unilateral",
+  "alternating_jump_lunge"];
+var VEST_NEUTRAL_IDS = ["glute_bridge", "single_leg_glute_bridge", "hip_thrust", "single_leg_rdl_staggered_foot", "incline_pushup", "forearm_plank", "plank_shoulder_tap", "bear_plank_shoulder_tap"];
+var VEST_JUMP_IDS = ["alternating_jump_lunge"];
+function profileHasVest(p) {
+  return (p.vestMode === "fixed" || p.vestMode === "adjustable") && p.vestMaxKg > 0;
+}
+/* Demande explicite : "uniquement pour les niveaux avancés" -- force ET
+   technique. */
+function vestLevelOk(p) { return p.strengthLevel === "advanced" && p.technicalLevel === "advanced"; }
+/* Plafond prudent : 20 % du poids de corps, 10 % sur les sauts ; 12 et 6 kg
+   si le poids de corps n'est pas renseigné. */
+function vestCeilingKg(p, jump) {
+  return p.bodyWeightKg > 0 ? p.bodyWeightKg * (jump ? 0.10 : 0.20) : (jump ? 6 : 12);
+}
+function vestStepKgOf(p) { return p.vestStepKg > 0 ? p.vestStepKg : 1; }
+/* Poids de gilet maximal pour CET exercice et CE profil (0 = sans gilet). */
+function vestKgFor(ex, p) {
+  if (!profileHasVest(p) || !vestLevelOk(p)) return 0;
+  if (VEST_LOADED_IDS.indexOf(ex.id) === -1 && VEST_NEUTRAL_IDS.indexOf(ex.id) === -1) return 0;
+  if (loadSignature(ex, p, p.strengthLevel).load_type === "kettlebell") return 0;
+  var cap = vestCeilingKg(p, VEST_JUMP_IDS.indexOf(ex.id) !== -1);
+  if (p.vestMode === "fixed") return p.vestMaxKg <= cap ? p.vestMaxKg : 0;
+  var step = vestStepKgOf(p);
+  return Math.floor(Math.min(p.vestMaxKg, cap) / step + 1e-9) * step;
+}
+/* Poids du jour : appris des retours, sinon environ la moitié du plafond. */
+function vestTargetFor(ex, p) {
+  var cap = vestKgFor(ex, p);
+  if (!cap || p.vestMode !== "adjustable") return cap;
+  var step = vestStepKgOf(p), learned = p.vestProgress && p.vestProgress[ex.id];
+  if (learned) return Math.min(cap, Math.max(step, learned.kg));
+  if (VEST_LOADED_IDS.indexOf(ex.id) === -1) return cap;
+  return Math.max(step, Math.floor(cap / 2 / step) * step);
+}
+/* Gilet réglable, double progression : répétitions d'abord, puis un palier
+   de poids et retour en bas de plage. null = même poids. */
+function nextVestTarget(ex, sx, event, atCeiling, p) {
+  var kg = sx.load_signature && sx.load_signature.vest_kg;
+  if (!kg || p.vestMode !== "adjustable" || event.pain_flag) return null;
+  var step = vestStepKgOf(p), cap = vestKgFor(ex, p), fit = loadFitOf(event);
+  var atFloor = event.prescription_range && event.prescribed_quantity <= event.prescription_range[0];
+  if (fit === "too_heavy" || (event.perceived_difficulty === "too_hard" && atFloor)) {
+    return kg > step ? { kg: Math.max(step, kg - step), restart: false } : null;
+  }
+  if (event.technique_quality !== "clean" || event.fatigue_flag || event.perceived_difficulty === "too_hard" || kg >= cap) return null;
+  if (fit === "too_light" || (atCeiling && event.perceived_difficulty === "too_easy")) return { kg: Math.min(cap, kg + step), restart: true };
+  return null;
+}
+/* Poids commun d'une séance en continu, où le gilet ne se retire pas. Seuls
+   les poids appris comptent (le plus léger l'emporte) : sinon, chaque
+   mouvement encore jamais lesté ramènerait toute la séance au poids de
+   départ et le gilet ne progresserait jamais. */
+function commonVestKgFor(chosen, p) {
+  var cap = Math.min.apply(null, chosen.map(function (ex) { return vestKgFor(ex, p); }));
+  var learned = chosen.filter(function (ex) { return p.vestProgress && p.vestProgress[ex.id]; });
+  return Math.min(cap, Math.min.apply(null, (learned.length ? learned : chosen).map(function (ex) { return vestTargetFor(ex, p); })));
+}
+/* Gilet demandé en 40/20 : on vise 2 mouvements lestés. On remplace d'abord
+   une place libre ; un repère seulement s'il n'y aurait sinon aucun gilet.
+   Le seul mouvement cardio de la séance n'est jamais retiré. */
+function ensureVestMoves(chosen, scoredByGroup, pools, anchorsToday, canLoad) {
+  var out = chosen.slice();
+  [false, true].forEach(function (allowAnchor) {
+    for (var guard = 0; guard < 2; guard++) {
+      var count = out.filter(canLoad).length;
+      if (count >= (allowAnchor ? 1 : 2)) return;
+      var cardio = out.filter(function (ex) { return difficultyOf(ex).cardio >= CARDIO_QUALITY_MIN; });
+      var options = [];
+      GROUP_ORDER.forEach(function (g, i) {
+        if (canLoad(out[i]) || (!allowAnchor && anchorsToday[g] === out[i].id)) return;
+        var list = allowAnchor ? pools[g].map(function (ex) { return { ex: ex, score: 0 }; }) : scoredByGroup[g];
+        list.forEach(function (s) {
+          if (!canLoad(s.ex)) return;
+          if (cardio.length === 1 && cardio[0] === out[i] && difficultyOf(s.ex).cardio < CARDIO_QUALITY_MIN) return;
+          options.push({ index: i, ex: s.ex, score: s.score });
+        });
+      });
+      if (!options.length) return;
+      options.sort(function (a, b) { return a.score - b.score; });
+      var pick = weightedShortlistPick(options.slice(0, 5));
+      out[pick.index] = pick.ex;
+    }
+  });
+  return out;
+}
+/* Exercice repris après douleur : dose réduite et sans gilet jusqu'au
+   premier retour sans douleur, quelle que soit la charge. */
+function isResumeLight(exerciseId, calMap) {
+  return Object.keys(calMap || {}).some(function (k) { return calMap[k].exercise_id === exerciseId && calMap[k].resume_light; });
+}
+
 function requirementsEligiblePool(profile, catalog) {
   var byFormat = {};
   FORMATS.forEach(function (fmt) {
@@ -1930,7 +2031,7 @@ function requirementsEligiblePool(profile, catalog) {
   return byFormat;
 }
 
-function generateWorkout(profile, catalog, completedHistory, calMap, recentSessionsForVariety, forcedFormat) {
+function generateWorkout(profile, catalog, completedHistory, calMap, recentSessionsForVariety, forcedFormat, opts) {
   var p = profile;
   /* Scission demandée explicitement ("différencie niveau de force et
      niveau technique... supprime adaptatif, les adaptations seront liées
@@ -1965,6 +2066,11 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   var painBlocked = painBlockedIds(calMap);
   function isBlocked(ex) { return !!painBlocked[ex.id]; }
   var anchorsToday = anchorsForSession(p, completedHistory);
+  /* Gilet : demandé séance par séance. On ne l'enfile et ne le retire que
+     pendant les récupérations du 40/20 ; en continu (AMRAP, complexe), les 5
+     mouvements doivent pouvoir se faire avec. */
+  var vestOn = !!(opts && opts.useVest) && profileHasVest(p) && vestLevelOk(p);
+  function vestAllowed(ex) { return isResumeLight(ex.id, calMap) ? 0 : vestKgFor(ex, p); }
 
   var catalogById = buildCatalogIndex(catalog);
   // Partie 12 (demande explicite, similarité au-delà de l'id exact) :
@@ -1979,7 +2085,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     var filtered = {};
     var ok = true;
     GROUP_ORDER.forEach(function (g) {
-      var base = pools[g].filter(function (ex) { return !isBlocked(ex); });
+      var base = pools[g].filter(function (ex) { return !isBlocked(ex) && (!vestOn || fmt === "interval" || vestAllowed(ex) > 0); });
       /* Au-delà du niveau débutant, on retire les variantes d'entrée de
          gamme quand une variante plus difficile de la même famille est
          déjà débloquée (ex. pompes sur les genoux dès l'intermédiaire) —
@@ -2020,6 +2126,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   if (forcedFormat && forcedFormat !== "random") {
     formatsToChooseFrom = availableFormats.filter(function (f) { return f.fmt === forcedFormat; });
     if (formatsToChooseFrom.length === 0) {
+      if (vestOn && forcedFormat !== "interval") throw new EngineError("Ce format ne permet pas de garder le gilet sur les 5 mouvements avec ton matériel. Choisis l'intervalle 40/20 ou retire le gilet.");
       throw new EngineError("Le format \"" + (FORMAT_LABELS[forcedFormat] || forcedFormat) + "\" n'est pas disponible avec ce profil et son équipement actuel. Choisis un autre format, ou \"Aléatoire\".");
     }
   }
@@ -2184,7 +2291,8 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       var score = overlap * 2.0 +
         Math.abs(intensity - targetIntensity) * (noviceMode ? 0.9 : 0.42) +
         complexityPenalty + histPenalty + cumulativeGripPenalty + underloadedTwoKbPenalty + loadBiasBonus +
-        masteredPenalty - oneArmBonus +
+        masteredPenalty - oneArmBonus -
+        (vestOn && VEST_LOADED_IDS.indexOf(ex.id) !== -1 && vestAllowed(ex) > 0 ? 1.0 : 0) +
         cumulativeFatigueScorePenalty + similarityScorePenalty +
         Math.random() * (noviceMode ? 0.8 : 0.5);
       return { score: score, ex: ex, intensity: intensity, gripD: gripD };
@@ -2242,6 +2350,13 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   });
 
   chosen = ensureCardioQuality(chosen, scoredByGroup, anchorsToday);
+  if (vestOn && fmt === "interval") {
+    var vestPools = {};
+    GROUP_ORDER.forEach(function (g) {
+      vestPools[g] = byFormat[fmt][g].filter(function (ex) { return !isBlocked(ex) && !isSuperseded(ex, catalogById, levelRank, p); });
+    });
+    chosen = ensureVestMoves(chosen, scoredByGroup, vestPools, anchorsToday, function (ex) { return VEST_LOADED_IDS.indexOf(ex.id) !== -1 && vestAllowed(ex) > 0; });
+  }
 
   // Partie 6 (suite) : fatigue cumulée recalculée pendant la CONSTRUCTION
   // (ordre "chosen", avant le séquençage final) -- utilisée par
@@ -2250,7 +2365,17 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   // fatigue déjà engagée par les exercices précédents de CETTE séance.
   var accumulatedFatigueCostBuild = {};
   var complexLoadProfile = fmt === "complex" ? commonComplexLoadProfile(chosen, p, effectiveStrengthLevel) : null;
-  var exercises = chosen.map(function (ex) {
+  // Poids de gilet par exercice. En continu : le même pour tous (le plus
+  // prudent), puisqu'on ne le retire pas.
+  var vestPlan = chosen.map(function (ex) {
+    if (!vestOn || !vestAllowed(ex) || (fmt === "interval" && VEST_LOADED_IDS.indexOf(ex.id) === -1)) return 0;
+    return vestTargetFor(ex, p);
+  });
+  if (vestOn && fmt !== "interval") {
+    var commonVestKg = commonVestKgFor(chosen, p);
+    vestPlan = vestPlan.map(function () { return commonVestKg; });
+  }
+  var exercises = chosen.map(function (ex, exIndex) {
     // Partie 2-3 (demande explicite) : optimisation conjointe charge +
     // répétitions quand un rack multi-poids propose plusieurs
     // configurations réellement différentes pour CET exercice -- reste
@@ -2259,6 +2384,10 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     var rackOverride = complexLoadProfile ? null : bestRackCandidateForExercise(ex, p, effectiveStrengthLevel, fmt, accumulatedFatigueCostBuild);
     var pForEx = rackOverride ? Object.assign({}, p, { kettlebellWeightKg: rackOverride.weightKg, kettlebellCount: rackOverride.count, equipmentType: rackOverride.equipmentType }) : (complexLoadProfile || p);
     var sig = loadSignature(ex, pForEx, effectiveStrengthLevel);
+    var vestKg = sig.load_type === "bodyweight" ? vestPlan[exIndex] : 0;
+    if (vestKg) sig.vest_kg = vestKg;
+    // Lest ajouté = moins de répétitions (10 % du poids de corps -> -15 %).
+    var vestFactor = vestKg ? Math.max(0.7, 1 - 1.5 * vestKg / (p.bodyWeightKg > 0 ? p.bodyWeightKg : 75)) : 1.0;
     var loadFactor = kettlebellLoadRepFactor(ex, effectiveStrengthLevel, sig, p.sex);
     // Accentuation demandée pour les exercices suspendus (barre de
     // traction) : voir suspendedBodyweightRepFactor, neutre (1.0) pour tout
@@ -2274,7 +2403,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     // loadSignature/requirementsMet, nécessaire ici car isMandatoryKbAtAdvanced
     // lit directement p.kettlebellCount sans passer par ces fonctions.
     var mandatoryKbFactor = isMandatoryKbAtAdvanced(ex, effectiveKbProfile(ex, pForEx, effectiveStrengthLevel), effectiveStrengthLevel) ? 0.80 : 1.0;
-    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor * familyVolumeFactor(ex, p));
+    var pres = basePrescription(ex, effectiveStrengthLevel, fmt, loadFactor * suspendedFactor * mandatoryKbFactor * vestFactor * familyVolumeFactor(ex, p));
     // Partie 3 (suite, profil à poids unique) : correctif borné de reps si
     // le RPE effectif estimé s'écarte trop de la cible -- no-op si la
     // prescription de base tombe déjà dans la bonne fourchette.
@@ -2294,7 +2423,11 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
     var variant = ex.variant_id || "standard";
     var key = calKey(ex.id, variant, sig);
     var cal = calMap[key];
+    // Reprise après douleur avec une charge jamais notée : dose réduite aussi.
+    if (!cal && isResumeLight(ex.id, calMap)) cal = { eligibility_status: "active", resume_light: true };
     var calibrationApplied = false;
+    var vestState = sig.vest_kg && p.vestProgress && p.vestProgress[ex.id];
+    var vestRestart = !!(vestState && vestState.restart && vestState.kg === sig.vest_kg && !(cal && cal.progress));
     /* Progression partagée entre formats : cal.progress.pos situe
        l'athlète dans la plage de l'exercice (0 = bas, 1 = haut). La même
        position s'applique à la plage plus courte d'un AMRAP ou plus longue
@@ -2310,10 +2443,13 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
         else if (pres.unit === "seconds_per_side") pres.target_work_seconds = calQty * 2;
         calibrationApplied = true;
       }
-    } else if (!cal && steppedUpTo(ex, sig, p)) {
+    }
+    if (!calibrationApplied && (vestRestart || (!cal && steppedUpTo(ex, sig, p)))) {
       // Premier passage à un poids supérieur : on repart du bas de la plage.
       pres.target_quantity = pres.range[0];
       pres.target_reps = isCountUnit(pres.unit) ? pres.range[0] : null;
+      if (pres.unit === "seconds") pres.target_work_seconds = pres.range[0];
+      else if (pres.unit === "seconds_per_side") pres.target_work_seconds = pres.range[0] * 2;
       calibrationApplied = true;
     }
     var quantity = pres.target_quantity;
@@ -2343,6 +2479,17 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
   });
 
   exercises = fmt === "complex" ? sequenceComplexExercises(exercises) : sequenceExercises(exercises);
+  var hasVest = function (e) { return !!e.load_signature.vest_kg; };
+  if (fmt === "interval") {
+    // Mouvements lestés à la suite : au plus un enfilage et un retrait par tour.
+    var vestChanges = exercises.filter(function (e, i) { return hasVest(e) !== hasVest(exercises[(i + 1) % exercises.length]); }).length;
+    if (vestChanges > 2) exercises = exercises.filter(hasVest).concat(exercises.filter(function (e) { return !hasVest(e); }));
+  }
+  var vestKgUsed = exercises.reduce(function (m, e) { return Math.max(m, e.load_signature.vest_kg || 0); }, 0);
+  var vestNote = !vestOn ? null
+    : !vestKgUsed ? "Pas de gilet cette fois : aucun des mouvements choisis ne s'y prête."
+    : fmt === "interval" ? "Gilet sur les mouvements indiqués : change-le pendant les 20 secondes de récupération."
+    : "Garde le gilet (" + fmtKg(vestKgUsed) + " kg) pendant toute la séance.";
 
   var timing;
   if (fmt === "interval") {
@@ -2364,6 +2511,10 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
       work_rule: "20 minutes en continu : enchaîne les 5 exercices dans l'ordre, autant de tours que possible, en gardant une technique propre." };
   }
 
+  if (vestKgUsed && fmt === "complex") {
+    timing.work_rule = "Enchaîne les 5 mouvements sans pause, regroupés par position. Récupère ensuite la moitié du temps que le tour vient de durer. Fais un maximum de tours en 20 minutes, récupération comprise. Technique propre avant vitesse.";
+  }
+
   // Partie 5/9 (demande explicite) : rapports additifs, n'affectent rien
   // d'autre -- équilibre musculaire de la séance et estimation réaliste du
   // nombre de tours sur 20 minutes (AMRAP/complexe) ou fixe (intervalle).
@@ -2372,7 +2523,7 @@ function generateWorkout(profile, catalog, completedHistory, calMap, recentSessi
 
   return {
     session_id: genId(), created_at: new Date().toISOString(), status: "generated",
-    duration_minutes: 20, format: fmt, timing: timing,
+    duration_minutes: 20, format: fmt, timing: timing, vest_note: vestNote,
     profile_snapshot: Object.assign({}, p), exercises: exercises,
     muscular_balance_report: muscularBalanceReport, volume_report: { estimated_rounds: estimatedRounds }
   };
@@ -3206,7 +3357,7 @@ var STATE = {
   // sauvegarde parsée en attente de confirmation avant écrasement complet
   // des données actuelles (null = aucune restauration en attente).
   pendingRestore: null, backupBusy: false,
-  tab: "seance", profile: null, profiles: {}, activeProfileId: null, profileDeleteConfirmId: null, profileFormMode: null,
+  tab: "seance", useVest: false, profile: null, profiles: {}, activeProfileId: null, profileDeleteConfirmId: null, profileFormMode: null,
   // Brouillon d'édition du rack multi-poids pendant que le formulaire Profil
   // est ouvert (voir ensureRackDraftInitialized/renderRackEditor) : null =
   // pas encore initialisé pour cette entrée dans le formulaire.
@@ -3969,7 +4120,7 @@ async function handleGenerate() {
     // (computeHistoryPenalty ; l'ancienne pénalité de fatigue liée à
     // l'objectif hebdomadaire a été retirée, voir ligne ~916).
     var recentGenerated = await dbGetAllSessionsRecent(5);
-    var session = generateWorkout(STATE.profile, STATE.catalog, completed7d, STATE.calMap, recentGenerated, STATE.formatChoice);
+    var session = generateWorkout(STATE.profile, STATE.catalog, completed7d, STATE.calMap, recentGenerated, STATE.formatChoice, { useVest: STATE.useVest });
     await dbSaveSession(session);
     STATE.currentSession = session;
     render();
@@ -4003,6 +4154,10 @@ async function handleSaveProfile(formData) {
     // ou kettlebellRackEnabled=false -> comportement à poids unique
     // strictement inchangé (voir effectiveKbProfile).
     kettlebellRackEnabled: !!formData.kettlebellRackEnabled,
+    vestMode: formData.vestMode || "none",
+    vestMaxKg: formData.vestMaxKg || 0,
+    vestStepKg: formData.vestStepKg || 1,
+    bodyWeightKg: formData.bodyWeightKg || 0,
     kettlebellRack: Array.isArray(formData.kettlebellRack) ? formData.kettlebellRack : [],
     pullUpBarAvailable: formData.pullUpBarAvailable,
     // stableStepOrBox et trxAvailable étaient bien collectés dans formData
@@ -4083,6 +4238,7 @@ async function handleSubmitFeedback(session, answers) {
   var catalogById = STATE._catalogById || (STATE._catalogById = buildCatalogIndex(STATE.catalog));
   var movementFamilyProfile = Object.assign({}, STATE.profile.movementFamilyProfile);
   var loadTargets = Object.assign({}, STATE.profile.loadTargets);
+  var vestProgress = Object.assign({}, STATE.profile.vestProgress);
   for (var i = 0; i < session.exercises.length; i++) {
     var ex = session.exercises[i];
     var a = answers[i];
@@ -4100,9 +4256,42 @@ async function handleSubmitFeedback(session, answers) {
       prescribed_work_seconds: ex.prescribed_work_seconds, calibration_range: ex.calibration_range, prescription_range: ex.prescription_range,
       timestamp: new Date().toISOString()
     };
-    var oldCal = STATE.calMap[key] || null;
-    var result = recalibrate(event, oldCal);
     var catEx = catalogById[ex.exercise_id];
+    var vestKg = (ex.load_signature || {}).vest_kg || 0;
+    // Avec un gilet réglable, les paliers se jugent sur la plage réellement
+    // prescrite avec le lest, plus courte que celle du poids du corps.
+    if (vestKg && STATE.profile.vestMode === "adjustable") event.calibration_range = ex.prescription_range || event.calibration_range;
+    var wasResuming = isResumeLight(ex.exercise_id, STATE.calMap);
+    var oldCal = STATE.calMap[key] || (wasResuming ? { eligibility_status: "active", resume_light: true } : null);
+    var result = recalibrate(event, oldCal);
+    if (wasResuming && !event.pain_flag) {
+      // La reprise vaut pour l'exercice : elle se termine pour toutes ses charges.
+      var lightKeys = Object.keys(STATE.calMap).filter(function (k) { return k !== key && STATE.calMap[k].exercise_id === ex.exercise_id && STATE.calMap[k].resume_light; });
+      for (var j = 0; j < lightKeys.length; j++) {
+        var cleared = Object.assign({}, STATE.calMap[lightKeys[j]]);
+        delete cleared.resume_light;
+        cleared.progress = { pos: 0 };
+        await dbSaveCalibration(lightKeys[j], cleared);
+        STATE.calMap[lightKeys[j]] = cleared;
+      }
+    }
+    var nextVest = catEx && nextVestTarget(catEx, ex, event, result.at_ceiling, STATE.profile);
+    if (nextVest) {
+      vestProgress[ex.exercise_id] = nextVest;
+      result.calibration.mastered = false;
+      result.action = nextVest.restart ? "progress" : "reduce";
+      result.reason = (nextVest.restart ? "Prochaine fois : gilet à " : "Trop lourd : gilet à ") + fmtKg(nextVest.kg) + " kg.";
+      // Anciennes répétitions à ce poids : périmées, on repart proprement.
+      var destKey = calKey(ex.exercise_id, ex.variant_id, Object.assign({}, ex.load_signature, { vest_kg: nextVest.kg }));
+      if (STATE.calMap[destKey] && !isPainBlockedCal(STATE.calMap[destKey])) {
+        var dest = Object.assign({}, STATE.calMap[destKey], { good_streak: 0, mastered: false });
+        delete dest.progress; delete dest.by_format;
+        await dbSaveCalibration(destKey, dest);
+        STATE.calMap[destKey] = dest;
+      }
+    } else if (vestKg && !event.pain_flag && vestProgress[ex.exercise_id] && vestProgress[ex.exercise_id].kg === vestKg) {
+      vestProgress[ex.exercise_id] = { kg: vestKg, restart: false };
+    }
     var nextLoad = catEx && nextLoadTarget(catEx, ex, event, result.at_ceiling, STATE.profile, STATE.profile.strengthLevel || "beginner");
     if (nextLoad) {
       loadTargets[ex.exercise_id] = nextLoad;
@@ -4110,7 +4299,8 @@ async function handleSubmitFeedback(session, answers) {
       if (nextLoad.up) { result.action = "progress"; result.reason = "Prochaine fois : " + nextLoad.kg + " kg."; }
       else { result.action = "reduce"; result.reason = "Trop lourd : " + nextLoad.kg + " kg la prochaine fois."; }
     } else if (result.at_ceiling && result.calibration.mastered) {
-      result.reason = "Maximum atteint avec ton matériel : une variante plus difficile sera privilégiée.";
+      result.reason = !vestKg && catEx && vestKgFor(catEx, STATE.profile) ? "Maximum atteint au poids du corps : fais-le avec le gilet pour continuer à progresser."
+        : "Maximum atteint avec ton matériel : une variante plus difficile sera privilégiée.";
     }
     await dbSaveCalibration(key, result.calibration);
     STATE.calMap[key] = result.calibration;
@@ -4135,7 +4325,7 @@ async function handleSubmitFeedback(session, answers) {
   session.feedback_results = feedbackResults;
   // Persistance du profil de force/faiblesse mis à jour (même motif que
   // handleToggleBlockExercise : clone-and-reassign de STATE.profile/profiles).
-  var updatedProfile = Object.assign({}, STATE.profile, { movementFamilyProfile: movementFamilyProfile, loadTargets: loadTargets, updated_at: new Date().toISOString() });
+  var updatedProfile = Object.assign({}, STATE.profile, { movementFamilyProfile: movementFamilyProfile, loadTargets: loadTargets, vestProgress: vestProgress, updated_at: new Date().toISOString() });
   await dbSaveProfile(updatedProfile);
   STATE.profile = updatedProfile;
   STATE.profiles[updatedProfile.id] = updatedProfile;
@@ -4231,6 +4421,7 @@ function renderSeance() {
         return '<option value="' + f + '"' + (STATE.formatChoice === f ? " selected" : "") + '>' + FORMAT_LABELS[f] + '</option>';
       }).join("") +
       '</select></label>' +
+      (profileHasVest(STATE.profile) && vestLevelOk(STATE.profile) ? '<div class="toggle-row" style="text-align:left; margin-bottom:12px;"><span>Porter le gilet lesté</span><label class="switch"><input type="checkbox" id="vestChoice"' + (STATE.useVest ? " checked" : "") + '><span class="track"></span></label></div>' : "") +
       '<button class="btn primary" id="genBtn" type="button">Générer ma séance</button>' +
       '</div>';
     return html;
@@ -4244,6 +4435,7 @@ function renderSeance() {
     (s.status === "completed" ? '<span class="chip good">Terminée</span>' : '<span class="chip warn">À faire</span>') +
     '</div>';
   html += '<div class="sub">' + esc(s.timing.work_rule) + '</div>';
+  if (s.vest_note) html += '<div class="sub vest-cue">' + esc(s.vest_note) + '</div>';
   html += '<div style="margin-top:10px;">';
   s.exercises.forEach(function (ex, i) {
     html += positionTitle(s, i) + renderExerciseItem(ex, i + 1);
@@ -4344,6 +4536,7 @@ function attachSeanceEvents() {
   var fmtSel = $("#fmtChoiceSelect"); if (fmtSel) fmtSel.addEventListener("change", function () {
     STATE.formatChoice = fmtSel.value;
   });
+  var vestEl = $("#vestChoice"); if (vestEl) vestEl.addEventListener("change", function () { STATE.useVest = vestEl.checked; });
   var newS = $("#newSessionBtn"); if (newS) newS.addEventListener("click", function () {
     STATE.currentSession = null; STATE.timer = null; render();
   });
@@ -4741,7 +4934,7 @@ function timerStep() {
       t.phase = "rest";
       beep(1046, 150);
       var upcomingEx = s.exercises[(t.exIdx + 1) % s.exercises.length];
-      announceTimer("Récupération. Prépare-toi : " + (upcomingEx ? upcomingEx.name : "exercice suivant") + ".");
+      announceTimer("Récupération. Prépare-toi : " + (upcomingEx ? upcomingEx.name : "exercice suivant") + ". " + vestChangeCue(s.exercises[t.exIdx], upcomingEx));
     } else {
       t.phase = t.slotElapsed <= workLen ? "work" : "rest";
     }
@@ -4950,6 +5143,15 @@ function updateEffortMode() {
   document.body.classList.toggle("effort", !!(STATE.tab === "seance" && STATE.timer && STATE.timer.active));
 }
 
+/* Consigne de gilet entre deux mouvements du 40/20. */
+function vestChangeCue(current, next) {
+  var a = (current && current.load_signature && current.load_signature.vest_kg) || 0;
+  var b = (next && next.load_signature && next.load_signature.vest_kg) || 0;
+  if (a === b) return "";
+  if (!b) return "Retire le gilet";
+  return (a ? "Règle le gilet à " : "Enfile le gilet, ") + fmtKg(b) + " kg";
+}
+
 function renderTimerView() {
   var t = STATE.timer, s = STATE.currentSession;
   STATE._timerKey = timerStructureKey(t);
@@ -5029,6 +5231,8 @@ function renderTimerView() {
       // pendant le repos pour pouvoir se préparer").
       var upcomingIdx = (t.exIdx + 1) % s.exercises.length;
       html += '<div class="timer-sub" style="text-align:center;">Prochain exercice</div>';
+      var vestCue = t.round >= t.totalRounds && upcomingIdx === 0 ? "" : vestChangeCue(s.exercises[t.exIdx], s.exercises[upcomingIdx]);
+      if (vestCue) html += '<div class="vest-cue" style="text-align:center; margin-top:8px;">' + esc(vestCue) + '</div>';
       html += renderEffortItem(s.exercises[upcomingIdx], upcomingIdx, true);
     } else {
       html += renderEffortItem(s.exercises[t.exIdx], t.exIdx, true);
@@ -5277,7 +5481,7 @@ function renderFeedbackView(session) {
     '<div class="sub">Douleur, mauvaise charge ou ressenti différent du reste. Sinon, valide directement.</div>';
   session.exercises.forEach(function (ex, i) {
     var a = answers[i], sum = feedbackItemSummary(draft.items[i]);
-    var bodyweight = (ex.load_signature || {}).load_type === "bodyweight";
+    var bodyweight = (ex.load_signature || {}).load_type === "bodyweight" && !(ex.load_signature || {}).vest_kg;
     html += '<details class="fb-item" data-idx="' + i + '"' + (draft.open[i] ? " open" : "") + '><summary><span>' + esc(ex.name) +
       '<span class="fb-sum"' + (sum ? "" : " hidden") + '>' + esc(sum) + '</span></span></summary>' +
       '<div class="toggle-row"><span>Douleur</span><label class="switch"><input type="checkbox" data-field="pain_flag"' + (a.pain_flag ? " checked" : "") + '><span class="track"></span></label></div>';
@@ -6372,6 +6576,8 @@ function readProfileFields() {
   val("#f_name", "name"); val("#f_sex", "sex"); val("#f_equip_type", "equipmentType");
   val("#f_weight", "kettlebellWeightKg", function (v) { return parseFloat(v) || 16; });
   val("#f_count", "kettlebellCount", function (v) { return parseInt(v, 10); });
+  function num(v) { return parseFloat(String(v).replace(",", ".")) || 0; }
+  val("#f_vest_mode", "vestMode"); val("#f_vest_max", "vestMaxKg", num); val("#f_vest_step", "vestStepKg", num); val("#f_bodyweight", "bodyWeightKg", num);
   chk("#f_pullup", "pullUpBarAvailable"); chk("#f_stepbox", "stableStepOrBox"); chk("#f_trx", "trxAvailable");
   val("#f_strength_level", "strengthLevel"); val("#f_technical_level", "technicalLevel");
   return out;
@@ -6429,8 +6635,29 @@ function renderProfileFieldsGear(p) {
        ses propres exercices de tirage/poussé/jambes/tronc (voir catalogue),
        utile en particulier sans kettlebell ni barre de traction. */
     '<div class="toggle-row"><span>Sangle TRX disponible</span><label class="switch"><input type="checkbox" id="f_trx"' + (p.trxAvailable ? " checked" : "") + '><span class="track"></span></label></div>' +
-    '<div id="noPullOptionsWarning"></div>';
+    '<div id="noPullOptionsWarning"></div>' + renderProfileFieldsVest(p);
 }
+function renderProfileFieldsVest(p) {
+  var mode = p.vestMode || "none";
+  var html = '<label class="field" style="margin-top:14px;"><span class="label-text">Gilet lesté</span><select id="f_vest_mode">' +
+    [["none", "Aucun"], ["fixed", "Oui, poids fixe"], ["adjustable", "Oui, réglable"]].map(function (o) {
+      return '<option value="' + o[0] + '"' + (mode === o[0] ? " selected" : "") + '>' + o[1] + '</option>';
+    }).join("") + '</select></label>';
+  if (mode === "none") return html;
+  html += '<label class="field"><span class="label-text">' + (mode === "fixed" ? "Poids du gilet (kg)" : "Poids maximum du gilet (kg)") + '</span><input type="number" inputmode="decimal" id="f_vest_max" min="1" max="60" step="0.5" value="' + (p.vestMaxKg || "") + '"></label>';
+  if (mode === "adjustable") html += '<label class="field"><span class="label-text">Réglable par paliers de (kg)</span><input type="number" inputmode="decimal" id="f_vest_step" min="0.5" max="10" step="0.5" value="' + (p.vestStepKg || 1) + '"></label>';
+  html += '<label class="field"><span class="label-text">Ton poids (kg, facultatif)</span><input type="number" inputmode="decimal" id="f_bodyweight" min="0" max="250" step="0.5" value="' + (p.bodyWeightKg || "") + '"></label>' +
+    '<div class="sub">Le gilet sert uniquement aux profils avancés en force et en technique. Il est limité à 20 % de ton poids, 10 % sur les sauts (12 et 6 kg si tu ne le renseignes pas). Tu choisis à chaque séance de le porter ou non.</div>' +
+    '<div id="vestWarning"></div>';
+  return html;
+}
+function vestWarningText(v) {
+  if (v.vestMode === "fixed" && v.vestMaxKg > vestCeilingKg(v, false)) {
+    return "À " + fmtKg(v.vestMaxKg) + " kg, ce gilet dépasse ta limite de " + fmtKg(Math.floor(vestCeilingKg(v, false) * 10) / 10) + " kg : il ne sera pas proposé." + (v.bodyWeightKg > 0 ? "" : " Renseigne ton poids pour une limite plus juste.");
+  }
+  return "";
+}
+function vestWeightMissing(v) { return (v.vestMode === "fixed" || v.vestMode === "adjustable") && !(v.vestMaxKg > 0); }
 function renderProfileFieldsLevel(p) {
   return "" +
     '<label class="field"><span class="label-text">Niveau de force (charge et volume d\'entraînement)</span>' +
@@ -6459,6 +6686,7 @@ function gearSummary(p) {
   if (p.pullUpBarAvailable) parts.push("barre de traction");
   if (p.stableStepOrBox) parts.push("support stable");
   if (p.trxAvailable) parts.push("TRX");
+  if (profileHasVest(p)) parts.push("gilet " + (p.vestMode === "adjustable" ? "jusqu'à " : "") + fmtKg(p.vestMaxKg) + " kg");
   return parts.length ? parts.join(", ") : "Aucun";
 }
 function renderSection(key, title, value, body) {
@@ -6748,6 +6976,7 @@ function attachProfilEvents() {
   function goToWizardStep(delta) {
     syncRackDraftFromDom();
     captureProfileDraft();
+    if (delta > 0 && $("#f_vest_mode") && vestWeightMissing(profileFormValues())) { showToast("Indique le poids de ton gilet."); $("#f_vest_max").focus(); return; }
     STATE.profileWizardStep = Math.max(0, Math.min(WIZARD_STEPS.length - 1, STATE.profileWizardStep + delta));
     render();
     window.scrollTo(0, 0);
@@ -6760,6 +6989,15 @@ function attachProfilEvents() {
   var equipTypeEl = $("#f_equip_type"); if (equipTypeEl) equipTypeEl.addEventListener("change", updateEquipTypeLabels);
   updateNoPullOptionsWarning();
 
+  var vestMode = $("#f_vest_mode");
+  if (vestMode) vestMode.addEventListener("change", function () { syncRackDraftFromDom(); render(); });
+  function refreshVestWarning() {
+    var box = $("#vestWarning"); if (!box) return;
+    var txt = vestWarningText(Object.assign(profileFormValues(), readProfileFields()));
+    box.innerHTML = txt ? '<div class="banner warn">' + esc(txt) + '</div>' : "";
+  }
+  ["#f_vest_max", "#f_bodyweight"].forEach(function (id) { var el = $(id); if (el) el.addEventListener("input", refreshVestWarning); });
+  refreshVestWarning();
   var rackToggle = $("#f_rack_enabled");
   if (rackToggle) rackToggle.addEventListener("change", function () {
     syncRackDraftFromDom();
@@ -6827,6 +7065,7 @@ function attachProfilEvents() {
     syncRackDraftFromDom();
     captureProfileDraft();
     var values = profileFormValues();
+    if (vestWeightMissing(values)) { STATE.profileOpen.gear = true; render(); showToast("Indique le poids de ton gilet."); if ($("#f_vest_max")) $("#f_vest_max").focus(); return; }
     var rackEnabled = !!STATE.profileRackEnabled;
     var rackRows = (STATE.profileRackDraft || [])
       .filter(function (r) { return r.weightKg > 0 && (r.count === 1 || r.count === 2); })

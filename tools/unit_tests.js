@@ -234,5 +234,41 @@ const sample = { exercise_id: 'goblet_squat', variant_id: 'standard', format: 'a
   check('un bras : entre 15 et 60 % du haut du corps (' + Math.round(100 * one / all) + ' %)', one / all > 0.15 && one / all < 0.6);
 })();
 
+// --- Gilet lesté : profils avancés uniquement ---
+(function () {
+  const V = o => defaultProfile(Object.assign({ strengthLevel: 'advanced', technicalLevel: 'advanced', vestMode: 'adjustable', vestMaxKg: 20, vestStepKg: 2, bodyWeightKg: 80, movementFamilyProfile: {} }, o));
+  const gen = (p, f) => ctx.generateWorkout(p, catalog, [], {}, [], f, { useVest: true }).exercises;
+  const kg = e => e.load_signature.vest_kg || 0;
+  let none = true;
+  [['advanced', 'intermediate'], ['intermediate', 'advanced'], ['beginner', 'beginner']].forEach(l => {
+    for (let i = 0; i < 40; i++) if (gen(V({ strengthLevel: l[0], technicalLevel: l[1] }), 'random').some(kg)) none = false; });
+  check('gilet : jamais hors niveau avancé (force et technique)', none);
+  let off = true, cont = true, cap = true, inter = true;
+  const rack = { kettlebellRackEnabled: true, kettlebellCount: 0, kettlebellRack: [{ weightKg: 16, count: 2, equipmentType: 'kettlebell' }, { weightKg: 24, count: 1, equipmentType: 'kettlebell' }] };
+  for (let i = 0; i < 120; i++) {
+    const p = V(i % 2 ? rack : {});
+    if (ctx.generateWorkout(p, catalog, [], {}, [], 'random').exercises.some(kg)) off = false;
+    const a = gen(p, i % 3 ? 'amrap' : 'complex'), b = gen(p, 'interval');
+    if (new Set(a.map(kg)).size !== 1 || !kg(a[0])) cont = false;
+    if (!b.some(kg)) inter = false;
+    a.concat(b).forEach(e => { if (kg(e) > 16 || (kg(e) && e.load_signature.load_type !== 'bodyweight')) cap = false; });
+  }
+  check('gilet : absent si non demandé', off);
+  check('gilet : même poids sur toute la séance en continu', cont);
+  check('gilet : au moins un mouvement lesté en 40/20', inter);
+  check('gilet : 20 % du poids au plus, jamais avec une kettlebell', cap);
+  check('gilet fixe trop lourd : pas proposé', ctx.vestKgFor(catalogById.pull_up, V({ vestMode: 'fixed', vestMaxKg: 20 })) === 0);
+  const sx = { load_signature: { load_type: 'bodyweight', vest_kg: 8 } }, ev = o => Object.assign({ perceived_difficulty: 'too_easy', technique_quality: 'clean', load_fit: 'good', prescribed_quantity: 5, prescription_range: [3, 5] }, o);
+  const next = (o, top) => ctx.nextVestTarget(catalogById.pull_up, sx, ev(o), top, V());
+  check('gilet : pas de palier avant le haut de plage', next({}, false) === null);
+  check('gilet : palier suivant en haut de plage', next({}, true).kg === 10);
+  check('gilet : allégé si trop lourd', next({ load_fit: 'too_heavy' }, false).kg === 6);
+  check('gilet : inchangé après une douleur', next({ pain_flag: true, load_fit: 'too_light' }, true) === null);
+  const light = { k: { exercise_id: 'pull_up', eligibility_status: 'active', resume_light: true } };
+  let worn = false;
+  for (let i = 0; i < 100; i++) if (ctx.generateWorkout(V(), catalog, [], light, [], 'interval', { useVest: true }).exercises.some(e => e.exercise_id === 'pull_up' && kg(e))) worn = true;
+  check('gilet : jamais sur un exercice en reprise après douleur', !worn);
+})();
+
 console.log('\n' + passed + ' tests réussis, ' + failed + ' échoués.');
 process.exit(failed ? 1 : 0);

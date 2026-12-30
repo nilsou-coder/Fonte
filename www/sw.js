@@ -1,5 +1,5 @@
 // Service worker Fonte — cache minimal pour un fonctionnement hors-ligne de base.
-const CACHE_NAME = "fonte-cache-v3";
+const CACHE_NAME = "fonte-cache-v4";
 const CORE_ASSETS = ["./index.html", "./catalog.js", "./media.js", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
